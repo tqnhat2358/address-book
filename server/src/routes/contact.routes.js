@@ -1,5 +1,9 @@
 import { Router } from 'express';
 import { validateObjectId } from '../middlewares/validateObjectId.js';
+import {
+  createContact, deleteContactPermanently, getContact, listContacts, listTrash,
+  restoreContact, softDeleteContact, updateContact,
+} from '../controllers/contact.controller.js';
 
 // Người 1: thêm/đọc/sửa liên lạc, xóa mềm, thùng rác, khôi phục, xóa vĩnh viễn.
 // Đề xuất endpoint (chốt với người 2, 3 trước khi code):
@@ -15,6 +19,14 @@ import { validateObjectId } from '../middlewares/validateObjectId.js';
 const router = Router();
 router.param('id', validateObjectId);
 
-// TODO(người 1)
+// /trash phải đứng trước /:id
+router.get('/', listContacts);
+router.get('/trash', listTrash);
+router.get('/:id', getContact);
+router.post('/', createContact);
+router.put('/:id', updateContact);
+router.delete('/:id', softDeleteContact);
+router.patch('/:id/restore', restoreContact);
+router.delete('/:id/permanent', deleteContactPermanently);
 
 export default router;
