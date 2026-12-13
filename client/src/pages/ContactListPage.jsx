@@ -7,6 +7,19 @@ function getPrimaryValue(items) {
   return (items.find((item) => item.isPrimary) || items[0]).value;
 }
 
+function getContactUpdateBody(contact, { groupId = contact.groupId ?? null, isFavorite = contact.isFavorite } = {}) {
+  return {
+    name: contact.name,
+    phones: contact.phones,
+    emails: contact.emails || [],
+    address: contact.address,
+    birthDate: contact.birthDate,
+    groupId,
+    isFavorite,
+    note: contact.note,
+  };
+}
+
 export default function ContactListPage() {
   const [contacts, setContacts] = useState([]);
   const [groups, setGroups] = useState([]);
@@ -16,8 +29,12 @@ export default function ContactListPage() {
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [sortOrder, setSortOrder] = useState('asc');
   const [selectedIds, setSelectedIds] = useState(() => new Set());
+  const [targetGroupId, setTargetGroupId] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [bulkLoading, setBulkLoading] = useState(false);
+  const [bulkMessage, setBulkMessage] = useState('');
+  const [bulkHasError, setBulkHasError] = useState(false);
   const [groupsLoading, setGroupsLoading] = useState(true);
   const [groupsError, setGroupsError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
@@ -30,6 +47,41 @@ export default function ContactListPage() {
   });
   const allVisibleSelected = sortedContacts.length > 0
     && sortedContacts.every((contact) => selectedIds.has(contact._id));
+
+  async function performBulkAction(action, actionLabel) {
+    const targets = contacts.filter((contact) => selectedIds.has(contact._id));
+    if (targets.length === 0) return;
+
+    setBulkLoading(true);
+    setBulkMessage('');
+
+    try {
+      const results = await Promise.allSettled(
+        targets.map((contact) => Promise.resolve().then(() => action(contact))),
+      );
+      const failures = results.flatMap((result, index) => (
+        result.status === 'rejected'
+          ? [{ contact: targets[index], reason: result.reason }]
+          : []
+      ));
+      const succeededCount = results.length - failures.length;
+      const resultMessage = `${succeededCount} / ${results.length} liên lạc ${actionLabel}.`;
+      const failureDetails = failures.map(({ contact, reason }) => (
+        `${contact.name}: ${reason?.message || 'Lỗi không xác định'}`
+      ));
+
+      setSelectedIds(new Set(failures.map(({ contact }) => contact._id)));
+      setBulkHasError(failures.length > 0);
+      setBulkMessage(
+        failures.length > 0
+          ? `${resultMessage} Thất bại: ${failureDetails.join('; ')}`
+          : resultMessage,
+      );
+      setReloadKey((key) => key + 1);
+    } finally {
+      setBulkLoading(false);
+    }
+  }
 
   useEffect(() => {
     const timeoutId = setTimeout(() => setSearchQuery(searchTerm.trim()), 300);
@@ -108,14 +160,16 @@ export default function ContactListPage() {
             id="contact-search"
             type="search"
             value={searchTerm}
+            disabled={bulkLoading}
             onChange={(event) => {
               setSelectedIds(new Set());
+              setBulkMessage('');
               setSearchTerm(event.target.value);
             }}
             placeholder="Nhập tên hoặc số điện thoại"
           />
           {searchTerm && (
-            <button type="button" onClick={() => setSearchTerm('')}>
+            <button type="button" disabled={bulkLoading} onClick={() => setSearchTerm('')}>
               Xóa tìm kiếm
             </button>
           )}
@@ -130,9 +184,10 @@ export default function ContactListPage() {
             value={groupId}
             onChange={(event) => {
               setSelectedIds(new Set());
+              setBulkMessage('');
               setGroupId(event.target.value);
             }}
-            disabled={groupsLoading || Boolean(groupsError)}
+            disabled={groupsLoading || Boolean(groupsError) || bulkLoading}
           >
             <option value="">Tất cả nhóm</option>
             {groups.map((group) => (
@@ -144,8 +199,10 @@ export default function ContactListPage() {
           <input
             type="checkbox"
             checked={favoritesOnly}
+            disabled={bulkLoading}
             onChange={(event) => {
               setSelectedIds(new Set());
+              setBulkMessage('');
               setFavoritesOnly(event.target.checked);
             }}
           />
@@ -171,6 +228,91 @@ export default function ContactListPage() {
             Tải lại nhóm
           </button>
         </div>
+      )}
+
+      {selectedIds.size > 0 && (
+        <section className="contact-list__bulk-actions" aria-label="Thao tác với liên lạc đã chọn">
+          <p>Thao tác với {selectedIds.size} liên lạc đã chọn</p>
+          <div className="contact-list__bulk-controls">
+            <button
+              type="button"
+              disabled={bulkLoading}
+              onClick={() => performBulkAction(
+                (contact) => http(`/contacts/${contact._id}`, {
+                  method: 'PUT',
+                  body: getContactUpdateBody(contact, { isFavorite: true }),
+                }),
+                'đã đánh dấu yêu thích',
+              )}
+            >
+              Đánh dấu yêu thích
+            </button>
+            <button
+              type="button"
+              disabled={bulkLoading}
+              onClick={() => performBulkAction(
+                (contact) => http(`/contacts/${contact._id}`, {
+                  method: 'PUT',
+                  body: getContactUpdateBody(contact, { isFavorite: false }),
+                }),
+                'đã bỏ yêu thích',
+              )}
+            >
+              Bỏ yêu thích
+            </button>
+            <div className="contact-list__bulk-group">
+              <label htmlFor="bulk-contact-group">Chuyển nhóm</label>
+              <select
+                id="bulk-contact-group"
+                value={targetGroupId}
+                onChange={(event) => setTargetGroupId(event.target.value)}
+                disabled={bulkLoading || groupsLoading || Boolean(groupsError)}
+              >
+                <option value="">Không có nhóm</option>
+                {groups.map((group) => (
+                  <option key={group._id} value={group._id}>{group.name}</option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={bulkLoading || groupsLoading || Boolean(groupsError)}
+                onClick={() => performBulkAction(
+                  (contact) => http(`/contacts/${contact._id}`, {
+                    method: 'PUT',
+                    body: getContactUpdateBody(contact, {
+                      groupId: targetGroupId || null,
+                    }),
+                  }),
+                  'đã được chuyển nhóm',
+                )}
+              >
+                Áp dụng
+              </button>
+            </div>
+            <button
+              type="button"
+              className="contact-list__delete-selected"
+              disabled={bulkLoading}
+              onClick={() => {
+                if (window.confirm(`Chuyển ${selectedIds.size} liên lạc vào thùng rác?`)) {
+                  performBulkAction(
+                    (contact) => http(`/contacts/${contact._id}`, { method: 'DELETE' }),
+                    'đã chuyển vào thùng rác',
+                  );
+                }
+              }}
+            >
+              Chuyển vào thùng rác
+            </button>
+          </div>
+        </section>
+      )}
+
+      {bulkLoading && <p role="status">Đang xử lý liên lạc đã chọn...</p>}
+      {bulkMessage && (
+        <p className={bulkHasError ? 'contact-list__bulk-result--error' : 'contact-list__bulk-result'} role={bulkHasError ? 'alert' : 'status'}>
+          {bulkMessage}
+        </p>
       )}
 
       {loading && <p role="status">Đang tải danh sách...</p>}
@@ -206,7 +348,9 @@ export default function ContactListPage() {
                       type="checkbox"
                       aria-label="Chọn tất cả liên lạc đang hiển thị"
                       checked={allVisibleSelected}
+                      disabled={bulkLoading}
                       onChange={(event) => {
+                        setBulkMessage('');
                         const visibleIds = sortedContacts.map((contact) => contact._id);
                         setSelectedIds((previous) => {
                           const next = new Set(previous);
@@ -234,7 +378,9 @@ export default function ContactListPage() {
                         type="checkbox"
                         aria-label={`Chọn ${contact.name}`}
                         checked={selectedIds.has(contact._id)}
+                        disabled={bulkLoading}
                         onChange={(event) => {
+                          setBulkMessage('');
                           setSelectedIds((previous) => {
                             const next = new Set(previous);
                             if (event.target.checked) next.add(contact._id);
