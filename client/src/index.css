@@ -7,6 +7,9 @@ body { margin: 0; font-family: system-ui, sans-serif; }
 .contact-list__add { padding: 8px 12px; border-radius: 4px; background: #185abc; color: #fff; text-decoration: none; }
 .contact-list__message { padding: 16px; border: 1px solid #ddd; border-radius: 4px; }
 .contact-list__message--error { color: #8b1e1e; }
+.contact-list__search { display: grid; gap: 6px; margin: 20px 0; max-width: 520px; }
+.contact-list__search-controls { display: flex; gap: 8px; }
+.contact-list__search-controls input { flex: 1; min-width: 0; padding: 8px; }
 .contact-list__table-wrap { overflow-x: auto; }
 .contact-list__table { width: 100%; border-collapse: collapse; }
 .contact-list__table th, .contact-list__table td { padding: 10px 12px; border-bottom: 1px solid #ddd; text-align: left; }

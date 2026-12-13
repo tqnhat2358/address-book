@@ -9,9 +9,16 @@ function getPrimaryValue(items) {
 
 export default function ContactListPage() {
   const [contacts, setContacts] = useState([]);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    const timeoutId = setTimeout(() => setSearchQuery(searchTerm.trim()), 300);
+    return () => clearTimeout(timeoutId);
+  }, [searchTerm]);
 
   useEffect(() => {
     let active = true;
@@ -21,7 +28,10 @@ export default function ContactListPage() {
       setError('');
 
       try {
-        const data = await http('/contacts');
+        const params = new URLSearchParams();
+        if (searchQuery) params.set('q', searchQuery);
+        const queryString = params.toString();
+        const data = await http(queryString ? `/contacts?${queryString}` : '/contacts');
         if (active) setContacts(data);
       } catch (requestError) {
         if (active) {
@@ -36,7 +46,7 @@ export default function ContactListPage() {
     return () => {
       active = false;
     };
-  }, [reloadKey]);
+  }, [reloadKey, searchQuery]);
 
   return (
     <main className="contact-list">
@@ -47,6 +57,24 @@ export default function ContactListPage() {
         </div>
         <Link className="contact-list__add" to="/contacts/new">Thêm liên lạc</Link>
       </header>
+
+      <div className="contact-list__search">
+        <label htmlFor="contact-search">Tìm theo tên hoặc số điện thoại</label>
+        <div className="contact-list__search-controls">
+          <input
+            id="contact-search"
+            type="search"
+            value={searchTerm}
+            onChange={(event) => setSearchTerm(event.target.value)}
+            placeholder="Nhập tên hoặc số điện thoại"
+          />
+          {searchTerm && (
+            <button type="button" onClick={() => setSearchTerm('')}>
+              Xóa tìm kiếm
+            </button>
+          )}
+        </div>
+      </div>
 
       {loading && <p role="status">Đang tải danh sách...</p>}
 
@@ -60,7 +88,9 @@ export default function ContactListPage() {
       )}
 
       {!loading && !error && contacts.length === 0 && (
-        <p className="contact-list__message">Chưa có liên lạc nào.</p>
+        <p className="contact-list__message">
+          {searchQuery ? 'Không tìm thấy liên lạc phù hợp.' : 'Chưa có liên lạc nào.'}
+        </p>
       )}
 
       {!loading && !error && contacts.length > 0 && (
