@@ -1,4 +1,94 @@
-// Người 2: danh sách, tìm kiếm, sắp xếp, nhóm, yêu thích, thao tác hàng loạt.
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { http } from '../api/http.js';
+
+function getPrimaryValue(items) {
+  if (!items?.length) return '';
+  return (items.find((item) => item.isPrimary) || items[0]).value;
+}
+
 export default function ContactListPage() {
-  return <h2>Danh sách liên lạc</h2>;
+  const [contacts, setContacts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadContacts() {
+      setLoading(true);
+      setError('');
+
+      try {
+        const data = await http('/contacts');
+        if (active) setContacts(data);
+      } catch (requestError) {
+        if (active) {
+          setError(requestError?.message || 'Không thể tải danh sách liên lạc.');
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    loadContacts();
+    return () => {
+      active = false;
+    };
+  }, [reloadKey]);
+
+  return (
+    <main className="contact-list">
+      <header className="contact-list__header">
+        <div>
+          <h1>Danh sách liên lạc</h1>
+          {!loading && !error && <p>{contacts.length} liên lạc</p>}
+        </div>
+        <Link className="contact-list__add" to="/contacts/new">Thêm liên lạc</Link>
+      </header>
+
+      {loading && <p role="status">Đang tải danh sách...</p>}
+
+      {!loading && error && (
+        <div className="contact-list__message contact-list__message--error" role="alert">
+          <p>{error}</p>
+          <button type="button" onClick={() => setReloadKey((key) => key + 1)}>
+            Thử lại
+          </button>
+        </div>
+      )}
+
+      {!loading && !error && contacts.length === 0 && (
+        <p className="contact-list__message">Chưa có liên lạc nào.</p>
+      )}
+
+      {!loading && !error && contacts.length > 0 && (
+        <div className="contact-list__table-wrap">
+          <table className="contact-list__table">
+            <thead>
+              <tr>
+                <th scope="col">Tên</th>
+                <th scope="col">Điện thoại</th>
+                <th scope="col">Email</th>
+                <th scope="col">Yêu thích</th>
+              </tr>
+            </thead>
+            <tbody>
+              {contacts.map((contact) => (
+                <tr key={contact._id}>
+                  <td>
+                    <Link to={`/contacts/${contact._id}`}>{contact.name}</Link>
+                  </td>
+                  <td>{getPrimaryValue(contact.phones) || '—'}</td>
+                  <td>{getPrimaryValue(contact.emails) || '—'}</td>
+                  <td>{contact.isFavorite ? 'Có' : 'Không'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </main>
+  );
 }
