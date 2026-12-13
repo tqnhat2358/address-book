@@ -9,16 +9,47 @@ function getPrimaryValue(items) {
 
 export default function ContactListPage() {
   const [contacts, setContacts] = useState([]);
+  const [groups, setGroups] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [groupId, setGroupId] = useState('');
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [groupsLoading, setGroupsLoading] = useState(true);
+  const [groupsError, setGroupsError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+  const [reloadGroupsKey, setReloadGroupsKey] = useState(0);
 
   useEffect(() => {
     const timeoutId = setTimeout(() => setSearchQuery(searchTerm.trim()), 300);
     return () => clearTimeout(timeoutId);
   }, [searchTerm]);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadGroups() {
+      setGroupsLoading(true);
+      setGroupsError('');
+
+      try {
+        const data = await http('/groups');
+        if (active) setGroups(data);
+      } catch (requestError) {
+        if (active) {
+          setGroupsError(requestError?.message || 'Không thể tải danh sách nhóm.');
+        }
+      } finally {
+        if (active) setGroupsLoading(false);
+      }
+    }
+
+    loadGroups();
+    return () => {
+      active = false;
+    };
+  }, [reloadGroupsKey]);
 
   useEffect(() => {
     let active = true;
@@ -30,6 +61,8 @@ export default function ContactListPage() {
       try {
         const params = new URLSearchParams();
         if (searchQuery) params.set('q', searchQuery);
+        if (groupId) params.set('groupId', groupId);
+        if (favoritesOnly) params.set('favorite', 'true');
         const queryString = params.toString();
         const data = await http(queryString ? `/contacts?${queryString}` : '/contacts');
         if (active) setContacts(data);
@@ -46,7 +79,7 @@ export default function ContactListPage() {
     return () => {
       active = false;
     };
-  }, [reloadKey, searchQuery]);
+  }, [reloadKey, searchQuery, groupId, favoritesOnly]);
 
   return (
     <main className="contact-list">
@@ -76,6 +109,40 @@ export default function ContactListPage() {
         </div>
       </div>
 
+      <div className="contact-list__filters">
+        <div className="contact-list__group-filter">
+          <label htmlFor="contact-group-filter">Lọc theo nhóm</label>
+          <select
+            id="contact-group-filter"
+            value={groupId}
+            onChange={(event) => setGroupId(event.target.value)}
+            disabled={groupsLoading || Boolean(groupsError)}
+          >
+            <option value="">Tất cả nhóm</option>
+            {groups.map((group) => (
+              <option key={group._id} value={group._id}>{group.name}</option>
+            ))}
+          </select>
+        </div>
+        <label className="contact-list__favorite-filter">
+          <input
+            type="checkbox"
+            checked={favoritesOnly}
+            onChange={(event) => setFavoritesOnly(event.target.checked)}
+          />
+          Chỉ hiện liên lạc yêu thích
+        </label>
+      </div>
+
+      {groupsError && (
+        <div className="contact-list__message contact-list__message--error" role="alert">
+          <p>{groupsError}</p>
+          <button type="button" onClick={() => setReloadGroupsKey((key) => key + 1)}>
+            Tải lại nhóm
+          </button>
+        </div>
+      )}
+
       {loading && <p role="status">Đang tải danh sách...</p>}
 
       {!loading && error && (
@@ -89,7 +156,9 @@ export default function ContactListPage() {
 
       {!loading && !error && contacts.length === 0 && (
         <p className="contact-list__message">
-          {searchQuery ? 'Không tìm thấy liên lạc phù hợp.' : 'Chưa có liên lạc nào.'}
+          {searchQuery || groupId || favoritesOnly
+            ? 'Không tìm thấy liên lạc phù hợp với bộ lọc.'
+            : 'Chưa có liên lạc nào.'}
         </p>
       )}
 
