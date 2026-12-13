@@ -14,12 +14,22 @@ export default function ContactListPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [groupId, setGroupId] = useState('');
   const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [sortOrder, setSortOrder] = useState('asc');
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [groupsLoading, setGroupsLoading] = useState(true);
   const [groupsError, setGroupsError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [reloadGroupsKey, setReloadGroupsKey] = useState(0);
+  const sortedContacts = [...contacts].sort((first, second) => {
+    const firstName = first.nameSearch || first.name;
+    const secondName = second.nameSearch || second.name;
+    const comparison = firstName.localeCompare(secondName, 'vi');
+    return sortOrder === 'asc' ? comparison : -comparison;
+  });
+  const allVisibleSelected = sortedContacts.length > 0
+    && sortedContacts.every((contact) => selectedIds.has(contact._id));
 
   useEffect(() => {
     const timeoutId = setTimeout(() => setSearchQuery(searchTerm.trim()), 300);
@@ -98,7 +108,10 @@ export default function ContactListPage() {
             id="contact-search"
             type="search"
             value={searchTerm}
-            onChange={(event) => setSearchTerm(event.target.value)}
+            onChange={(event) => {
+              setSelectedIds(new Set());
+              setSearchTerm(event.target.value);
+            }}
             placeholder="Nhập tên hoặc số điện thoại"
           />
           {searchTerm && (
@@ -115,7 +128,10 @@ export default function ContactListPage() {
           <select
             id="contact-group-filter"
             value={groupId}
-            onChange={(event) => setGroupId(event.target.value)}
+            onChange={(event) => {
+              setSelectedIds(new Set());
+              setGroupId(event.target.value);
+            }}
             disabled={groupsLoading || Boolean(groupsError)}
           >
             <option value="">Tất cả nhóm</option>
@@ -128,10 +144,24 @@ export default function ContactListPage() {
           <input
             type="checkbox"
             checked={favoritesOnly}
-            onChange={(event) => setFavoritesOnly(event.target.checked)}
+            onChange={(event) => {
+              setSelectedIds(new Set());
+              setFavoritesOnly(event.target.checked);
+            }}
           />
           Chỉ hiện liên lạc yêu thích
         </label>
+        <div className="contact-list__sort-filter">
+          <label htmlFor="contact-sort">Sắp xếp theo tên</label>
+          <select
+            id="contact-sort"
+            value={sortOrder}
+            onChange={(event) => setSortOrder(event.target.value)}
+          >
+            <option value="asc">A–Z</option>
+            <option value="desc">Z–A</option>
+          </select>
+        </div>
       </div>
 
       {groupsError && (
@@ -163,30 +193,69 @@ export default function ContactListPage() {
       )}
 
       {!loading && !error && contacts.length > 0 && (
-        <div className="contact-list__table-wrap">
-          <table className="contact-list__table">
-            <thead>
-              <tr>
-                <th scope="col">Tên</th>
-                <th scope="col">Điện thoại</th>
-                <th scope="col">Email</th>
-                <th scope="col">Yêu thích</th>
-              </tr>
-            </thead>
-            <tbody>
-              {contacts.map((contact) => (
-                <tr key={contact._id}>
-                  <td>
-                    <Link to={`/contacts/${contact._id}`}>{contact.name}</Link>
-                  </td>
-                  <td>{getPrimaryValue(contact.phones) || '—'}</td>
-                  <td>{getPrimaryValue(contact.emails) || '—'}</td>
-                  <td>{contact.isFavorite ? 'Có' : 'Không'}</td>
+        <>
+          <div className="contact-list__selection-summary" aria-live="polite">
+            Đã chọn {selectedIds.size} liên lạc
+          </div>
+          <div className="contact-list__table-wrap">
+            <table className="contact-list__table">
+              <thead>
+                <tr>
+                  <th scope="col">
+                    <input
+                      type="checkbox"
+                      aria-label="Chọn tất cả liên lạc đang hiển thị"
+                      checked={allVisibleSelected}
+                      onChange={(event) => {
+                        const visibleIds = sortedContacts.map((contact) => contact._id);
+                        setSelectedIds((previous) => {
+                          const next = new Set(previous);
+                          if (event.target.checked) {
+                            visibleIds.forEach((id) => next.add(id));
+                          } else {
+                            visibleIds.forEach((id) => next.delete(id));
+                          }
+                          return next;
+                        });
+                      }}
+                    />
+                  </th>
+                  <th scope="col">Tên</th>
+                  <th scope="col">Điện thoại</th>
+                  <th scope="col">Email</th>
+                  <th scope="col">Yêu thích</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {sortedContacts.map((contact) => (
+                  <tr key={contact._id}>
+                    <td>
+                      <input
+                        type="checkbox"
+                        aria-label={`Chọn ${contact.name}`}
+                        checked={selectedIds.has(contact._id)}
+                        onChange={(event) => {
+                          setSelectedIds((previous) => {
+                            const next = new Set(previous);
+                            if (event.target.checked) next.add(contact._id);
+                            else next.delete(contact._id);
+                            return next;
+                          });
+                        }}
+                      />
+                    </td>
+                    <td>
+                      <Link to={`/contacts/${contact._id}`}>{contact.name}</Link>
+                    </td>
+                    <td>{getPrimaryValue(contact.phones) || '—'}</td>
+                    <td>{getPrimaryValue(contact.emails) || '—'}</td>
+                    <td>{contact.isFavorite ? 'Có' : 'Không'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </main>
   );
