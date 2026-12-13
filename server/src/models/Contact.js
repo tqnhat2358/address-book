@@ -34,9 +34,10 @@ const contactSchema = new Schema(
 
 // Một số chỉ thuộc 1 liên lạc (kể cả liên lạc trong thùng rác).
 // Lưu ý: unique index KHÔNG chặn trùng số trong cùng 1 liên lạc -> backend phải tự kiểm tra.
-contactSchema.index({ 'phones.normalized': 1 }, { unique: true });
-contactSchema.index({ deletedAt: 1, nameSearch: 1 });
-contactSchema.index({ groupId: 1, deletedAt: 1, nameSearch: 1 });
-contactSchema.index({ isFavorite: 1, deletedAt: 1, nameSearch: 1 });
+// Tên + thứ tự khóa khớp đúng với index đã tạo trong Compass (npm run db:setup tạo lại y hệt).
+contactSchema.index({ 'phones.normalized': 1 }, { unique: true, name: 'uniq_phone_normalized' });
+contactSchema.index({ deletedAt: 1, nameSearch: 1 }, { name: 'active_name_az' });
+contactSchema.index({ deletedAt: 1, groupId: 1, nameSearch: 1 }, { name: 'active_group_name' });
+contactSchema.index({ deletedAt: 1, isFavorite: 1, nameSearch: 1 }, { name: 'active_favorite_name' });
 
 export const Contact = mongoose.model('Contact', contactSchema);
