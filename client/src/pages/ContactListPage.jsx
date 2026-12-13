@@ -47,6 +47,7 @@ export default function ContactListPage() {
   });
   const allVisibleSelected = sortedContacts.length > 0
     && sortedContacts.every((contact) => selectedIds.has(contact._id));
+  const groupNames = new Map(groups.map((group) => [group._id, group.name]));
 
   async function performBulkAction(action, actionLabel) {
     const targets = contacts.filter((contact) => selectedIds.has(contact._id));
@@ -367,6 +368,7 @@ export default function ContactListPage() {
                   <th scope="col">Tên</th>
                   <th scope="col">Điện thoại</th>
                   <th scope="col">Email</th>
+                  <th scope="col">Nhóm</th>
                   <th scope="col">Yêu thích</th>
                 </tr>
               </thead>
@@ -395,6 +397,7 @@ export default function ContactListPage() {
                     </td>
                     <td>{getPrimaryValue(contact.phones) || '—'}</td>
                     <td>{getPrimaryValue(contact.emails) || '—'}</td>
+                    <td>{groupNames.get(contact.groupId) || '—'}</td>
                     <td>{contact.isFavorite ? 'Có' : 'Không'}</td>
                   </tr>
                 ))}
