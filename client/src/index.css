@@ -42,3 +42,40 @@ body { margin: 0; font-family: system-ui, sans-serif; }
   .contact-list__bulk-controls { align-items: stretch; flex-direction: column; }
   .contact-list__bulk-group { grid-template-columns: minmax(0, 1fr) auto; }
 }
+
+/* form thêm/sửa liên lạc */
+.contact-form { max-width: 560px; }
+.contact-form__field { display: grid; gap: 6px; margin-top: 16px; }
+.contact-form__field input, .contact-form__field select, .contact-form__field textarea { padding: 8px; font: inherit; }
+.contact-form__group { margin: 16px 0 0; padding: 12px; border: 1px solid #ddd; border-radius: 4px; }
+.contact-form__row { display: flex; gap: 8px; margin-bottom: 8px; }
+.contact-form__row input { flex: 1; min-width: 0; padding: 8px; }
+.contact-form__row .contact-form__label-input { flex: 0 1 180px; }
+.contact-form__checkbox { display: flex; align-items: center; gap: 6px; margin-top: 16px; }
+.contact-form__error { margin: 4px 0 8px; color: #8b1e1e; font-size: 14px; }
+.contact-form__message { padding: 12px 16px; border: 1px solid #e0b4b4; border-radius: 4px; color: #8b1e1e; }
+.contact-form__actions { display: flex; align-items: center; gap: 16px; margin-top: 20px; }
+.contact-form__save { padding: 8px 20px; border: 0; border-radius: 4px; background: #185abc; color: #fff; cursor: pointer; }
+.contact-form__save:disabled { opacity: 0.6; }
+
+/* trang chi tiết */
+.contact-detail { max-width: 640px; }
+.contact-detail__header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.contact-detail__header h1 { overflow-wrap: anywhere; }
+.contact-detail__edit { padding: 8px 16px; border-radius: 4px; background: #185abc; color: #fff; text-decoration: none; }
+.contact-detail__alert { padding: 12px 16px; border: 1px solid #e0b4b4; border-radius: 4px; color: #8b1e1e; }
+.contact-detail__info { display: grid; grid-template-columns: 140px 1fr; gap: 12px; }
+.contact-detail__info dt { color: #555; }
+.contact-detail__info dd { margin: 0; overflow-wrap: anywhere; }
+.contact-detail__primary { margin-left: 8px; padding: 1px 6px; border-radius: 4px; background: #e8f0fe; color: #185abc; font-size: 12px; }
+.contact-detail__note { white-space: pre-wrap; }
+.contact-detail__birthday { padding: 10px 16px; border-radius: 4px; background: #fff4ce; }
+.contact-detail__upcoming { margin: 24px 0; border-top: 1px solid #ddd; }
+.contact-detail__upcoming li { margin-bottom: 6px; }
+.contact-detail__history { margin: 24px 0; border-top: 1px solid #ddd; }
+.contact-detail__history-list { padding: 0; list-style: none; }
+.contact-detail__history-list li { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid #eee; }
+.contact-detail__history-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.contact-detail__history-form label { display: grid; gap: 6px; }
+.contact-detail__history-form input, .contact-detail__history-form select, .contact-detail__history-form textarea { padding: 6px; font: inherit; }
+.contact-detail__history-note { width: 100%; }
