@@ -162,6 +162,29 @@ function ContactDetail({ id }) {
   const [error, setError] = useState('');
   const [upcoming, setUpcoming] = useState(null); 
   const [upcomingError, setUpcomingError] = useState('');
+  const [upcomingReloadKey, setUpcomingReloadKey] = useState(0);
+  const [trashBusy, setTrashBusy] = useState(false);
+  const [trashMessage, setTrashMessage] = useState(null); // { type: 'success' | 'error', text }
+
+  // Chuyển vào thùng rác (DELETE) hoặc khôi phục (PATCH restore), rồi cập nhật deletedAt tại chỗ
+  async function changeTrashState(toTrash) {
+    if (toTrash && !window.confirm(`Chuyển "${contact.name}" vào thùng rác?`)) return;
+
+    setTrashBusy(true);
+    setTrashMessage(null);
+    try {
+      const updated = toTrash
+        ? await http(`/contacts/${id}`, { method: 'DELETE' })
+        : await http(`/contacts/${id}/restore`, { method: 'PATCH' });
+      setContact(updated);
+      setUpcomingReloadKey((key) => key + 1); // danh sách sinh nhật chỉ gồm liên lạc đang dùng -> tải lại
+      setTrashMessage({ type: 'success', text: toTrash ? 'Đã chuyển vào thùng rác.' : 'Đã khôi phục liên lạc.' });
+    } catch (requestError) {
+      setTrashMessage({ type: 'error', text: requestError.message });
+    } finally {
+      setTrashBusy(false);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -193,6 +216,7 @@ function ContactDetail({ id }) {
       try {
         const contacts = await http('/contacts');
         if (!active) return;
+        setUpcomingError('');
         setUpcoming(
           contacts
             .map((item) => ({ ...item, days: daysUntilBirthday(item.birthDate) }))
@@ -208,7 +232,7 @@ function ContactDetail({ id }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [upcomingReloadKey]);
 
   if (error) {
     return (
@@ -228,14 +252,40 @@ function ContactDetail({ id }) {
   return (
     <main className="contact-detail">
       {inTrash && (
-        <p className="contact-detail__alert" role="alert">Liên lạc này đang ở thùng rác.</p>
+        <p className="contact-detail__alert" role="alert">
+          Liên lạc này đang ở thùng rác. <Link to="/trash">Mở thùng rác</Link>
+        </p>
+      )}
+      {trashMessage && (
+        <p
+          className={trashMessage.type === 'error' ? 'contact-detail__alert' : 'contact-detail__success'}
+          role={trashMessage.type === 'error' ? 'alert' : 'status'}
+        >
+          {trashMessage.text}
+        </p>
       )}
 
       <header className="contact-detail__header">
         <h1>{contact.name}</h1>
-        {!inTrash && (
-          <Link className="contact-detail__edit" to={`/contacts/${id}/edit`}>Sửa</Link>
-        )}
+        <div className="contact-detail__actions">
+          {inTrash ? (
+            <button type="button" disabled={trashBusy} onClick={() => changeTrashState(false)}>
+              {trashBusy ? 'Đang xử lý...' : 'Khôi phục'}
+            </button>
+          ) : (
+            <>
+              <Link className="contact-detail__edit" to={`/contacts/${id}/edit`}>Sửa</Link>
+              <button
+                type="button"
+                className="contact-detail__delete"
+                disabled={trashBusy}
+                onClick={() => changeTrashState(true)}
+              >
+                {trashBusy ? 'Đang xử lý...' : 'Chuyển vào thùng rác'}
+              </button>
+            </>
+          )}
+        </div>
       </header>
       {isSoon(days) && <p className="contact-detail__birthday">🎂 {birthdayText(days)}</p>}
 

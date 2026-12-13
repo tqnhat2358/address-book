@@ -64,6 +64,9 @@ body { margin: 0; font-family: system-ui, sans-serif; }
 .contact-detail__header h1 { overflow-wrap: anywhere; }
 .contact-detail__edit { padding: 8px 16px; border-radius: 4px; background: #185abc; color: #fff; text-decoration: none; }
 .contact-detail__alert { padding: 12px 16px; border: 1px solid #e0b4b4; border-radius: 4px; color: #8b1e1e; }
+.contact-detail__success { padding: 12px 16px; border: 1px solid #b9dfc6; border-radius: 4px; color: #176b35; }
+.contact-detail__actions { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.contact-detail__delete { padding: 8px 12px; color: #8b1e1e; }
 .contact-detail__info { display: grid; grid-template-columns: 140px 1fr; gap: 12px; }
 .contact-detail__info dt { color: #555; }
 .contact-detail__info dd { margin: 0; overflow-wrap: anywhere; }
