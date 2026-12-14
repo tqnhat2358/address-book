@@ -1,5 +1,5 @@
 // Validator ($jsonSchema) của 3 collection, chép nguyên từ DB gốc trong Compass.
-// setup-db.js dùng file này để máy khác có database giống hệt.
+// src/db/setup.js dùng file này để máy khác (và DB test) có database giống hệt.
 
 const item = {
   bsonType: 'object',

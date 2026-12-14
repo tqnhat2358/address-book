@@ -1,27 +1,32 @@
 import { Router } from 'express';
 import { validateObjectId } from '../middlewares/validateObjectId.js';
 import {
-  createContact, deleteContactPermanently, getContact, listContacts, listTrash,
-  restoreContact, softDeleteContact, updateContact,
+  createContact, deleteContactPermanently, deleteManyPermanently, emptyTrash, getContact,
+  listContacts, listTrash, restoreContact, restoreMany, softDeleteContact, updateContact,
 } from '../controllers/contact.controller.js';
 
 // Người 1: thêm/đọc/sửa liên lạc, xóa mềm, thùng rác, khôi phục, xóa vĩnh viễn.
-// Đề xuất endpoint (chốt với người 2, 3 trước khi code):
 //   GET    /api/contacts                ?q=&groupId=&favorite=true  (chỉ deletedAt = null, sắp xếp nameSearch A-Z)
-//   GET    /api/contacts/trash          (deletedAt != null)
+//   GET    /api/contacts/trash          ?page=1&limit=10 -> { items (kèm purgeAt), pagination, retentionDays }
+//   POST   /api/contacts/trash/restore  body { ids } -> khôi phục nhiều liên lạc
+//   POST   /api/contacts/trash/delete   body { ids } -> xóa vĩnh viễn nhiều liên lạc (kèm lịch sử)
+//   DELETE /api/contacts/trash          dọn sạch thùng rác
 //   GET    /api/contacts/:id
 //   POST   /api/contacts
 //   PUT    /api/contacts/:id
 //   DELETE /api/contacts/:id            xóa mềm: deletedAt = now
 //   PATCH  /api/contacts/:id/restore    deletedAt = null
 //   DELETE /api/contacts/:id/permanent  xóa contact_history của liên lạc rồi xóa liên lạc
-// Chưa phân công (cần nhóm chốt): thao tác hàng loạt, sinh nhật 30 ngày tới.
+// Liên lạc ở thùng rác quá 30 ngày tự bị xóa vĩnh viễn (services/trash.service.js).
 const router = Router();
 router.param('id', validateObjectId);
 
-// /trash phải đứng trước /:id
+// Các route /trash phải đứng trước /:id
 router.get('/', listContacts);
 router.get('/trash', listTrash);
+router.post('/trash/restore', restoreMany);
+router.post('/trash/delete', deleteManyPermanently);
+router.delete('/trash', emptyTrash);
 router.get('/:id', getContact);
 router.post('/', createContact);
 router.put('/:id', updateContact);
