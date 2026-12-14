@@ -15,6 +15,9 @@ export function errorHandler(err, req, res, next) {
   if (err.type === 'entity.parse.failed') {
     return res.status(400).json({ success: false, code: 'INVALID_JSON', message: 'Body JSON không hợp lệ', errors: [] });
   }
+  if (err.type === 'entity.too.large') {
+    return res.status(413).json({ success: false, code: 'PAYLOAD_TOO_LARGE', message: 'File tải lên vượt quá giới hạn 5 MB', errors: [] });
+  }
   if (err.name === 'CastError') {
     return res.status(400).json({ success: false, code: 'INVALID_ID', message: 'ID không hợp lệ', errors: [] });
   }

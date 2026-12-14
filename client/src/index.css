@@ -82,3 +82,11 @@ body { margin: 0; font-family: system-ui, sans-serif; }
 .contact-detail__history-form label { display: grid; gap: 6px; }
 .contact-detail__history-form input, .contact-detail__history-form select, .contact-detail__history-form textarea { padding: 6px; font: inherit; }
 .contact-detail__history-note { width: 100%; }
+
+/* nhập/xuất Excel */
+.excel-page { max-width: 720px; }
+.excel-page__section { margin: 24px 0; padding: 16px; border: 1px solid #ddd; border-radius: 6px; }
+.excel-page__form { display: grid; justify-items: start; gap: 12px; }
+.excel-page__error { padding: 12px 16px; border: 1px solid #e0b4b4; border-radius: 4px; color: #8b1e1e; }
+.excel-page__report { margin: 24px 0; padding: 16px; border: 1px solid #b9dfc6; border-radius: 6px; }
+.excel-page__report li { margin: 6px 0; }

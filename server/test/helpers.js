@@ -35,6 +35,19 @@ export async function startTestServer() {
     return { status: res.status, ...(await res.json()) };
   }
 
+  async function apiRaw(method, path, body, contentType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') {
+    const res = await fetch(baseUrl + path, {
+      method,
+      headers: body !== undefined ? { 'Content-Type': contentType } : undefined,
+      body,
+    });
+    const responseType = res.headers.get('content-type') || '';
+    if (responseType.includes('application/json')) {
+      return { status: res.status, ...(await res.json()) };
+    }
+    return { status: res.status, headers: res.headers, body: Buffer.from(await res.arrayBuffer()) };
+  }
+
   // Xóa dữ liệu giữa các test (giữ collection, validator, index)
   async function clear() {
     await Promise.all([Contact.deleteMany({}), Group.deleteMany({}), ContactHistory.deleteMany({})]);
@@ -48,7 +61,7 @@ export async function startTestServer() {
     await mongoose.disconnect();
   }
 
-  return { api, clear, stop };
+  return { api, apiRaw, clear, stop };
 }
 
 // Tạo nhanh 1 liên lạc qua API

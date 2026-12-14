@@ -64,6 +64,12 @@ Endpoint đề xuất cho từng module được ghi ở đầu mỗi file trong
 - **Index và validator:** `autoIndex` đã tắt. Tên và khóa index khai báo trong `models/` khớp với DB gốc; validator nằm ở `src/db/validators.js`. Muốn đổi cấu trúc DB thì báo người 1. Không dùng `syncIndexes()` vì lệnh này xóa index không khai báo trong model.
 - **Git:** mỗi người làm trên nhánh riêng (`feature/contacts`, `feature/contact-list`...), tạo Pull Request vào `main`, không push thẳng lên `main`. Không commit file `.env`.
 
+## Lịch sử liên hệ
+
+- `GET /api/contacts/:contactId/history` trả về danh sách theo `occurredAt` giảm dần.
+- `POST /api/contacts/:contactId/history` nhận `{ "occurredAt": "...", "type": "call | meeting | message", "note": "..." }`. Liên lạc phải tồn tại; ngày giờ hợp lệ và ghi chú không được để trống.
+- `DELETE /api/history/:id` xóa mục lịch sử; trả lỗi 404 nếu không tìm thấy mục.
+
 ## Định dạng Excel (đề xuất, người 4 chốt)
 
 Mỗi liên lạc nằm trên một dòng. Dòng 1 là tiêu đề:
@@ -76,3 +82,4 @@ Mỗi liên lạc nằm trên một dòng. Dòng 1 là tiêu đề:
 - Ngày sinh theo dạng `YYYY-MM-DD`. Nhóm ghi theo tên (so khớp bằng `nameSearch`). Yêu thích ghi `x` hoặc để trống.
 - Khi nhập, báo lỗi theo số dòng: thiếu tên/số, sai định dạng, trùng số trong file hoặc trùng với DB (kể cả liên lạc trong thùng rác).
 - Khi xuất, chỉ lấy liên lạc có `deletedAt: null`.
+- API: `GET /api/excel/export` tải file `.xlsx`; `POST /api/excel/import` nhận nội dung `.xlsx` (tối đa 5 MB). Các dòng hợp lệ được nhập, dòng lỗi trả về trong `data.errors` cùng số dòng; nhóm chưa tồn tại được báo lỗi.
