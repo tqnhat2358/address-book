@@ -18,6 +18,13 @@ function optionalString(value) {
   return text || null;
 }
 
+// Ngày hôm nay theo giờ máy chủ (không dùng toISOString vì đó là giờ UTC, ở VN lệch 7 tiếng)
+function todayYmd() {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
 function isValidDate(text) {
   if (!DATE_REGEX.test(text)) return false;
   const date = new Date(`${text}T00:00:00Z`);
@@ -89,7 +96,7 @@ async function buildContactData(body = {}) {
   const birthDate = optionalString(body.birthDate);
   if (birthDate && !isValidDate(birthDate)) {
     errors.push({ field: 'birthDate', message: 'Ngày sinh phải có dạng YYYY-MM-DD' });
-  } else if (birthDate && birthDate > new Date().toISOString().slice(0, 10)) {
+  } else if (birthDate && birthDate > todayYmd()) {
     errors.push({ field: 'birthDate', message: 'Ngày sinh không được ở tương lai' });
   }
 
@@ -282,10 +289,11 @@ export async function restoreContact(req, res) {
 
 // DELETE /api/contacts/:id/permanent -> chỉ xóa được liên lạc đang ở thùng rác
 export async function deleteContactPermanently(req, res) {
-  const contact = await Contact.findOne({ _id: req.params.id, deletedAt: { $ne: null } });
+  // Xóa có điều kiện trong 1 lệnh: nếu liên lạc vừa được khôi phục thì không xóa nhầm
+  const contact = await Contact.findOneAndDelete({ _id: req.params.id, deletedAt: { $ne: null } });
   if (!contact) throw new AppError(404, 'CONTACT_NOT_FOUND', 'Không có liên lạc này trong thùng rác');
 
-  await ContactHistory.deleteMany({ contactId: contact._id });
-  await contact.deleteOne();
-  res.json({ success: true, data: { _id: contact._id } });
+  // MongoDB chạy đơn lẻ không có transaction -> xóa lịch sử sau khi đã chắc chắn xóa liên lạc
+  const { deletedCount } = await ContactHistory.deleteMany({ contactId: contact._id });
+  res.json({ success: true, data: { _id: contact._id, deletedHistoryCount: deletedCount } });
 }

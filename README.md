@@ -11,7 +11,8 @@
 cd server
 npm install
 cp .env.example .env        # sửa MONGODB_URI nếu cần
-npm run db:indexes          # chỉ chạy một lần trên DB mới (máy chưa có index)
+npm run db:setup            # máy chưa có DB: tạo collection + validator + index (chạy lại không sao)
+npm run db:seed             # thêm dữ liệu mẫu, chỉ chạy khi DB còn trống
 npm run dev                 # http://localhost:5000/api/health
 npm test                    # test API (tự tạo rồi xóa DB personal_address_book_test_*, cần MongoDB đang chạy)
 
@@ -31,14 +32,10 @@ server/src/
   controllers/   xử lý request (mỗi module một file)
   middlewares/   errorHandler (định dạng lỗi chung), validateObjectId
   utils/         normalize.js (chuẩn hóa tên/số/email, DÙNG CHUNG), AppError.js
-<<<<<<< Updated upstream
-  scripts/       create-indexes.js
-=======
   db/            setup.js (tạo collection + validator + index), validators.js
   services/      trash.service.js (xóa vĩnh viễn kèm lịch sử, tự dọn thùng rác sau 30 ngày)
   scripts/       setup-db.js, seed.js
 server/test/     test API bằng node:test (npm test)
->>>>>>> Stashed changes
 client/src/
   api/http.js    hàm gọi API chung
   pages/         mỗi trang một file, ghi rõ người phụ trách
@@ -49,12 +46,12 @@ client/src/
 
 | Người | Phụ trách | File chính |
 |---|---|---|
-| 1 | MongoDB, kết nối DB, backend liên lạc, xóa mềm, thùng rác, khôi phục, xóa vĩnh viễn | `server/src/routes/contact.routes.js`, `controllers/contact.controller.js` |
+| 1 | MongoDB, kết nối DB, backend liên lạc, xóa mềm, thùng rác (cả giao diện), khôi phục, xóa vĩnh viễn | `server/src/routes/contact.routes.js`, `controllers/contact.controller.js`, `client/src/pages/TrashPage.jsx` |
 | 2 | Giao diện danh sách, tìm kiếm, sắp xếp, nhóm, yêu thích, thao tác hàng loạt | `client/src/pages/ContactListPage.jsx` |
 | 3 | Trang chi tiết, form thêm/sửa, kiểm tra nhập, sinh nhật, tel:/mailto:, giao diện lịch sử | `ContactDetailPage.jsx`, `ContactFormPage.jsx` |
 | 4 | Nhập/xuất Excel, backend lịch sử liên hệ | `server/src/routes/excel.routes.js`, `history.routes.js`, `ImportExportPage.jsx` |
 
-**Chưa có người nhận (nhóm cần chốt):** backend nhóm liên lạc (`group.routes.js`), backend thao tác hàng loạt, backend sinh nhật 30 ngày tới, giao diện thùng rác (`TrashPage.jsx`).
+**Chưa có người nhận (nhóm cần chốt):** backend nhóm liên lạc (`group.routes.js`), backend thao tác hàng loạt, backend sinh nhật 30 ngày tới.
 
 Endpoint đề xuất cho từng module được ghi ở đầu mỗi file trong `server/src/routes/`. Ai đổi endpoint thì cập nhật comment đó.
 
@@ -63,13 +60,8 @@ Endpoint đề xuất cho từng module được ghi ở đầu mỗi file trong
 - **Response thành công:** `{ "success": true, "data": ... }`
 - **Response lỗi:** `{ "success": false, "code": "PHONE_DUPLICATE", "message": "...", "errors": [{ "field": "phones", "message": "..." }] }`. Trong controller, `throw new AppError(status, code, message, errors)` (Express 5 tự bắt lỗi async).
 - **Chuẩn hóa dữ liệu:** dùng `server/src/utils/normalize.js` cho `nameSearch`, `phones[].normalized`, `emails[].normalized`, ở cả API và nhập Excel. Nếu mỗi chỗ chuẩn hóa một kiểu, unique index sẽ không phát hiện được số trùng.
-<<<<<<< Updated upstream
-- **Danh sách thường** chỉ lấy `deletedAt: null`. Thùng rác lấy `deletedAt: { $ne: null }`.
-- **Index:** `autoIndex` đã tắt. Không dùng `syncIndexes()` vì lệnh này xóa index tạo trong Compass.
-=======
 - **Danh sách thường** chỉ lấy `deletedAt: null`. Thùng rác lấy `deletedAt: { $ne: null }`. Liên lạc ở thùng rác quá 30 ngày được server tự xóa vĩnh viễn (kiểm tra mỗi giờ), kèm lịch sử liên hệ.
 - **Index và validator:** `autoIndex` đã tắt. Tên và khóa index khai báo trong `models/` khớp với DB gốc; validator nằm ở `src/db/validators.js`. Muốn đổi cấu trúc DB thì báo người 1. Không dùng `syncIndexes()` vì lệnh này xóa index không khai báo trong model.
->>>>>>> Stashed changes
 - **Git:** mỗi người làm trên nhánh riêng (`feature/contacts`, `feature/contact-list`...), tạo Pull Request vào `main`, không push thẳng lên `main`. Không commit file `.env`.
 
 ## Định dạng Excel (đề xuất, người 4 chốt)

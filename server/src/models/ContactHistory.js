@@ -16,6 +16,6 @@ const contactHistorySchema = new mongoose.Schema(
   },
 );
 
-contactHistorySchema.index({ contactId: 1, occurredAt: -1 });
+contactHistorySchema.index({ contactId: 1, occurredAt: -1 }, { name: 'contact_recent_history' });
 
 export const ContactHistory = mongoose.model('ContactHistory', contactHistorySchema);

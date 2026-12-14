@@ -1,8 +1,3 @@
-<<<<<<< Updated upstream
-// Giao diện thùng rác: CHƯA PHÂN CÔNG (backend do người 1).
-export default function TrashPage() {
-  return <h2>Thùng rác</h2>;
-=======
 // Người 1: giao diện thùng rác (xem có phân trang, khôi phục, xóa vĩnh viễn, thao tác hàng loạt, dọn sạch).
 // API: GET /contacts/trash?page=&limit=, PATCH /contacts/:id/restore, DELETE /contacts/:id/permanent,
 //      POST /contacts/trash/restore, POST /contacts/trash/delete, DELETE /contacts/trash
@@ -290,5 +285,4 @@ export default function TrashPage() {
       )}
     </main>
   );
->>>>>>> Stashed changes
 }

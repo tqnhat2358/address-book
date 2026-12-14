@@ -23,9 +23,26 @@ export function errorHandler(err, req, res, next) {
     return res.status(400).json({ success: false, code: 'VALIDATION_ERROR', message: 'Dữ liệu không hợp lệ', errors });
   }
   if (err.code === 11000) {
-    // Vi phạm unique index (phones.normalized hoặc groups.nameSearch)
-    const field = Object.keys(err.keyPattern || {})[0] || 'unknown';
-    return res.status(409).json({ success: false, code: 'DUPLICATE_KEY', message: 'Dữ liệu bị trùng', errors: [{ field }] });
+    // Vi phạm unique index. Thường đã kiểm tra trước trong controller; tới đây là do 2 request ghi cùng lúc.
+    const key = Object.keys(err.keyPattern || {})[0];
+    if (key === 'phones.normalized') {
+      return res.status(409).json({
+        success: false, code: 'PHONE_DUPLICATE', message: 'Số điện thoại đã thuộc một liên lạc khác',
+        errors: [{ field: 'phones', message: 'Số điện thoại đã tồn tại' }],
+      });
+    }
+    if (key === 'nameSearch') {
+      return res.status(409).json({
+        success: false, code: 'GROUP_DUPLICATE', message: 'Tên nhóm đã tồn tại',
+        errors: [{ field: 'name', message: 'Tên nhóm đã tồn tại' }],
+      });
+    }
+    return res.status(409).json({ success: false, code: 'DUPLICATE_KEY', message: 'Dữ liệu bị trùng', errors: [{ field: key || 'unknown' }] });
+  }
+  if (err.code === 121) {
+    // Bị validator ($jsonSchema) của collection trong MongoDB từ chối
+    console.error('MongoDB validator rejected document:', JSON.stringify(err.errInfo?.details));
+    return res.status(400).json({ success: false, code: 'VALIDATION_ERROR', message: 'Dữ liệu không đúng cấu trúc database', errors: [] });
   }
   console.error(err);
   res.status(500).json({ success: false, code: 'INTERNAL_ERROR', message: 'Lỗi máy chủ', errors: [] });
