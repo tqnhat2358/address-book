@@ -6,7 +6,13 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
+<<<<<<< Updated upstream
     "db:indexes": "node src/scripts/create-indexes.js"
+=======
+    "db:setup": "node src/scripts/setup-db.js",
+    "db:seed": "node src/scripts/seed.js",
+    "test": "node --test --test-concurrency=1 \"test/*.test.js\""
+>>>>>>> Stashed changes
   },
   "dependencies": {
     "dotenv": "^18.0.10",
