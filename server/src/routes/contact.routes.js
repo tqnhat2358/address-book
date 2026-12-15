@@ -1,20 +1,23 @@
 import { Router } from 'express';
 import { validateObjectId } from '../middlewares/validateObjectId.js';
+import { createContact, getContact, updateContact } from '../controllers/contact.controller.js';
+import { bulkUpdateContacts, listContacts } from '../controllers/contactList.controller.js';
 import {
-  createContact, deleteContactPermanently, deleteManyPermanently, emptyTrash, getContact,
-  listContacts, listTrash, restoreContact, restoreMany, softDeleteContact, updateContact,
-  bulkUpdateContacts,
-} from '../controllers/contact.controller.js';
+  deleteContactPermanently, deleteManyPermanently, emptyTrash, listTrash, restoreContact, restoreMany, softDeleteContact,
+} from '../controllers/trash.controller.js';
 
-// Người 1: thêm/đọc/sửa liên lạc, xóa mềm, thùng rác, khôi phục, xóa vĩnh viễn.
+// Người 2 (contactList.controller.js): danh sách, tìm kiếm, lọc, sắp xếp
 //   GET    /api/contacts                ?q=&groupId=&favorite=true  (chỉ deletedAt = null, sắp xếp nameSearch A-Z)
+//   POST   /api/contacts/bulk           body { ids, action, groupId? } -> thao tác hàng loạt
+// Người 3 (contact.controller.js): xem chi tiết, thêm, sửa, kiểm tra dữ liệu nhập
+//   GET    /api/contacts/:id
+//   POST   /api/contacts
+//   PUT    /api/contacts/:id
+// Người 1 (trash.controller.js): xóa mềm, thùng rác, khôi phục, xóa vĩnh viễn
 //   GET    /api/contacts/trash          ?page=1&limit=10 -> { items (kèm purgeAt), pagination, retentionDays }
 //   POST   /api/contacts/trash/restore  body { ids } -> khôi phục nhiều liên lạc
 //   POST   /api/contacts/trash/delete   body { ids } -> xóa vĩnh viễn nhiều liên lạc (kèm lịch sử)
 //   DELETE /api/contacts/trash          dọn sạch thùng rác
-//   GET    /api/contacts/:id
-//   POST   /api/contacts
-//   PUT    /api/contacts/:id
 //   DELETE /api/contacts/:id            xóa mềm: deletedAt = now
 //   PATCH  /api/contacts/:id/restore    deletedAt = null
 //   DELETE /api/contacts/:id/permanent  xóa contact_history của liên lạc rồi xóa liên lạc
