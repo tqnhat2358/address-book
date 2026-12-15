@@ -103,6 +103,79 @@ test('danh sách: chỉ liên lạc đang dùng, A-Z, tìm theo tên không dấ
   assert.deepEqual(res.data.map((c) => c.name), ['Lê Minh Cường']);
 });
 
+test('hàng loạt: yêu thích, bỏ yêu thích, thêm/bỏ nhóm và chuyển thùng rác', async () => {
+  const friends = (await api('POST', '/groups', { name: 'Bạn bè' })).data;
+  const work = (await api('POST', '/groups', { name: 'Công việc' })).data;
+  const an = await createContact(api, 'An', '0900000011');
+  const binh = await createContact(api, 'Bình', '0900000012', { groupIds: [friends._id] });
+
+  let res = await api('POST', '/contacts/bulk', {
+    ids: [an._id, binh._id],
+    action: 'favorite',
+  });
+  assert.equal(res.status, 200);
+  assert.equal(res.data.succeededCount, 2);
+  assert.equal((await api('GET', '/contacts?favorite=true')).data.length, 2);
+
+  res = await api('POST', '/contacts/bulk', {
+    ids: [an._id, binh._id],
+    action: 'addGroup',
+    groupId: work._id,
+  });
+  assert.equal(res.data.succeededCount, 2);
+
+  res = await api('POST', '/contacts/bulk', {
+    ids: [binh._id],
+    action: 'removeGroup',
+    groupId: friends._id,
+  });
+  assert.equal(res.data.succeededCount, 1);
+
+  res = await api('POST', '/contacts/bulk', {
+    ids: [an._id, binh._id],
+    action: 'unfavorite',
+  });
+  assert.equal(res.data.succeededCount, 2);
+  assert.equal((await api('GET', '/contacts?favorite=true')).data.length, 0);
+
+  res = await api('POST', '/contacts/bulk', {
+    ids: [an._id],
+    action: 'trash',
+  });
+  assert.equal(res.data.succeededCount, 1);
+  assert.equal((await api('GET', '/contacts')).data.length, 1);
+});
+
+test('hàng loạt: validation, giới hạn 3 nhóm và liên lạc đã xóa', async () => {
+  const groups = await Promise.all(['A', 'B', 'C', 'D'].map(async (name) => {
+    const res = await api('POST', '/groups', { name });
+    return res.data;
+  }));
+  const an = await createContact(api, 'An', '0900000021', {
+    groupIds: groups.slice(0, 3).map((group) => group._id),
+  });
+
+  assert.equal((await api('POST', '/contacts/bulk', { ids: [], action: 'favorite' })).status, 400);
+  assert.equal((await api('POST', '/contacts/bulk', { ids: [an._id], action: 'unknown' })).status, 400);
+  assert.equal((await api('POST', '/contacts/bulk', { ids: [an._id], action: 'addGroup', groupId: 'abc' })).status, 400);
+  assert.equal((await api('POST', '/contacts/bulk', { ids: [an._id], action: 'addGroup', groupId: '6650f0f0f0f0f0f0f0f0f0f0' })).status, 404);
+
+  const res = await api('POST', '/contacts/bulk', {
+    ids: [an._id],
+    action: 'addGroup',
+    groupId: groups[3]._id,
+  });
+  assert.equal(res.data.failedCount, 1);
+  assert.match(res.data.results[0].message, /đủ 3 nhóm/);
+
+  await api('DELETE', `/contacts/${an._id}`);
+  const trashed = await api('POST', '/contacts/bulk', {
+    ids: [an._id],
+    action: 'favorite',
+  });
+  assert.equal(trashed.data.failedCount, 1);
+});
+
 test('chi tiết: xem được cả liên lạc trong thùng rác; id sai -> 400, không có -> 404', async () => {
   const an = await createContact(api, 'An', '0900000001');
   await api('DELETE', `/contacts/${an._id}`);

@@ -231,6 +231,97 @@ function parseIds(body) {
   return [...new Set(ids)];
 }
 
+// POST /api/contacts/bulk
+// { ids, action: favorite|unfavorite|addGroup|removeGroup|trash, groupId? }
+export async function bulkUpdateContacts(req, res) {
+  const ids = parseIds(req.body);
+  const action = req.body?.action;
+  const allowedActions = ['favorite', 'unfavorite', 'addGroup', 'removeGroup', 'trash'];
+  if (!allowedActions.includes(action)) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Thao tác không hợp lệ', [
+      { field: 'action', message: 'Action phải là favorite, unfavorite, addGroup, removeGroup hoặc trash' },
+    ]);
+  }
+
+  let group = null;
+  if (action === 'addGroup' || action === 'removeGroup') {
+    if (typeof req.body.groupId !== 'string' || !mongoose.isValidObjectId(req.body.groupId)) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Dữ liệu không hợp lệ', [
+        { field: 'groupId', message: 'Nhóm không hợp lệ' },
+      ]);
+    }
+    group = await Group.findById(req.body.groupId);
+    if (!group) {
+      throw new AppError(404, 'GROUP_NOT_FOUND', 'Không tìm thấy nhóm');
+    }
+  }
+
+  const contacts = await Contact.find({ _id: { $in: ids }, deletedAt: null });
+  const foundIds = new Set(contacts.map((contact) => String(contact._id)));
+  const results = [];
+
+  for (const contact of contacts) {
+    try {
+      if (action === 'favorite' || action === 'unfavorite') {
+        contact.isFavorite = action === 'favorite';
+        await contact.save();
+      } else if (action === 'trash') {
+        contact.deletedAt = new Date();
+        await contact.save();
+      } else {
+        const currentGroupIds = (contact.groupIds || []).map((id) => String(id));
+        const groupId = String(group._id);
+
+        if (action === 'addGroup') {
+          if (currentGroupIds.includes(groupId)) {
+            results.push({ id: String(contact._id), status: 'succeeded', changed: false });
+            continue;
+          }
+          if (currentGroupIds.length >= MAX_GROUPS_PER_CONTACT) {
+            results.push({
+              id: String(contact._id),
+              status: 'failed',
+              message: `Đã đủ ${MAX_GROUPS_PER_CONTACT} nhóm`,
+            });
+            continue;
+          }
+          contact.groupIds = [...currentGroupIds, groupId];
+        } else if (!currentGroupIds.includes(groupId)) {
+          results.push({ id: String(contact._id), status: 'succeeded', changed: false });
+          continue;
+        } else {
+          contact.groupIds = currentGroupIds.filter((id) => id !== groupId);
+        }
+        await contact.save();
+      }
+
+      results.push({ id: String(contact._id), status: 'succeeded', changed: true });
+    } catch (error) {
+      results.push({
+        id: String(contact._id),
+        status: 'failed',
+        message: error?.message || 'Không thể cập nhật liên lạc',
+      });
+    }
+  }
+
+  for (const id of ids) {
+    if (!foundIds.has(id)) {
+      results.push({ id, status: 'failed', message: 'Liên lạc không tồn tại hoặc đang ở thùng rác' });
+    }
+  }
+
+  const succeededCount = results.filter((item) => item.status === 'succeeded').length;
+  res.json({
+    success: true,
+    data: {
+      results,
+      succeededCount,
+      failedCount: results.length - succeededCount,
+    },
+  });
+}
+
 // POST /api/contacts/trash/restore  body { ids }
 // Chỉ khôi phục liên lạc đang ở thùng rác; id không có trong thùng rác thì bỏ qua.
 export async function restoreMany(req, res) {

@@ -3,6 +3,7 @@ import { validateObjectId } from '../middlewares/validateObjectId.js';
 import {
   createContact, deleteContactPermanently, deleteManyPermanently, emptyTrash, getContact,
   listContacts, listTrash, restoreContact, restoreMany, softDeleteContact, updateContact,
+  bulkUpdateContacts,
 } from '../controllers/contact.controller.js';
 
 // Người 1: thêm/đọc/sửa liên lạc, xóa mềm, thùng rác, khôi phục, xóa vĩnh viễn.
@@ -23,6 +24,7 @@ router.param('id', validateObjectId);
 
 // Các route /trash phải đứng trước /:id
 router.get('/', listContacts);
+router.post('/bulk', bulkUpdateContacts);
 router.get('/trash', listTrash);
 router.post('/trash/restore', restoreMany);
 router.post('/trash/delete', deleteManyPermanently);
