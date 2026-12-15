@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs';
 import { Contact } from '../models/Contact.js';
-import { Group } from '../models/Group.js';
+import { Group, MAX_GROUPS_PER_CONTACT } from '../models/Group.js';
 import { AppError } from '../utils/AppError.js';
 import { normalizeEmail, normalizePhone, toNameSearch } from '../utils/normalize.js';
 
@@ -9,6 +9,9 @@ const HEADERS = ['Tên*', 'Số điện thoại*', 'Email', 'Địa chỉ', 'Ng�
 const PHONE_REGEX = /^\+?\d{8,15}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+// Cột Yêu thích (không phân biệt hoa thường). Ô TRUE/FALSE của Excel đọc ra "true"/"false".
+const FAVORITE_YES = new Set(['x', 'có', 'co', 'yes', 'y', '1', 'true']);
+const FAVORITE_NO = new Set(['', 'không', 'khong', 'no', 'n', '0', 'false']);
 const HEADER_FIELDS = new Map([
   ['tên*', 'name'],
   ['số điện thoại*', 'phones'],
@@ -139,15 +142,30 @@ function rowToContact(row, rowNumber, headerMap, groups, seenFilePhones) {
     errors.push({ row: rowNumber, field: 'birthDate', message: 'Ngày sinh không được ở tương lai' });
   }
 
-  const groupName = read('group');
-  const group = groupName ? groups.get(toNameSearch(groupName)) : null;
-  if (groupName && !group) {
-    errors.push({ row: rowNumber, field: 'group', message: `Không tìm thấy nhóm "${groupName}"` });
+  // Cột Nhóm: nhiều nhóm cách nhau bằng ; (tối đa MAX_GROUPS_PER_CONTACT), nhóm phải có sẵn
+  const groupNames = read('group').split(';').map((text) => text.trim()).filter(Boolean);
+  const groupIds = [];
+  for (const groupName of groupNames) {
+    const group = groups.get(toNameSearch(groupName));
+    if (!group) {
+      errors.push({ row: rowNumber, field: 'group', message: `Không tìm thấy nhóm "${groupName}"` });
+    } else if (groupIds.some((id) => String(id) === String(group._id))) {
+      errors.push({ row: rowNumber, field: 'group', message: `Nhóm "${groupName}" bị ghi lặp` });
+    } else {
+      groupIds.push(group._id);
+    }
+  }
+  if (groupNames.length > MAX_GROUPS_PER_CONTACT) {
+    errors.push({ row: rowNumber, field: 'group', message: `Tối đa ${MAX_GROUPS_PER_CONTACT} nhóm` });
   }
 
   const favoriteText = read('favorite').toLowerCase();
-  if (favoriteText && favoriteText !== 'x') {
-    errors.push({ row: rowNumber, field: 'favorite', message: 'Yêu thích chỉ nhận x hoặc để trống' });
+  if (!FAVORITE_YES.has(favoriteText) && !FAVORITE_NO.has(favoriteText)) {
+    errors.push({
+      row: rowNumber,
+      field: 'favorite',
+      message: 'Yêu thích chỉ nhận x/có/yes/1 (có) hoặc không/no/0/để trống (không)',
+    });
   }
 
   for (const phone of phones) {
@@ -166,8 +184,8 @@ function rowToContact(row, rowNumber, headerMap, groups, seenFilePhones) {
       emails,
       address: read('address') || null,
       birthDate: birthDate || null,
-      groupId: group?._id || null,
-      isFavorite: favoriteText === 'x',
+      groupIds,
+      isFavorite: FAVORITE_YES.has(favoriteText),
       note: read('note') || null,
     },
     errors,
@@ -198,7 +216,7 @@ export async function exportContacts(req, res) {
       formatItems(contact.emails),
       contact.address || '',
       contact.birthDate || '',
-      contact.groupId ? groupNames.get(String(contact.groupId)) || '' : '',
+      (contact.groupIds || []).map((id) => groupNames.get(String(id))).filter(Boolean).join('; '),
       contact.isFavorite ? 'x' : '',
       contact.note || '',
     ]);

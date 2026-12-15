@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { MAX_GROUPS_PER_CONTACT } from './Group.js';
 
 const { Schema } = mongoose;
 
@@ -24,7 +25,12 @@ const contactSchema = new Schema(
     emails: { type: [itemSchema], default: [] },
     address: { type: String, default: null },
     birthDate: { type: String, default: null }, // YYYY-MM-DD
-    groupId: { type: Schema.Types.ObjectId, ref: 'Group', default: null },
+    // Tối đa MAX_GROUPS_PER_CONTACT nhóm, không trùng (controller kiểm tra)
+    groupIds: {
+      type: [{ type: Schema.Types.ObjectId, ref: 'Group' }],
+      default: [],
+      validate: { validator: (v) => v.length <= MAX_GROUPS_PER_CONTACT, message: 'Tối đa 3 nhóm' },
+    },
     isFavorite: { type: Boolean, default: false },
     note: { type: String, default: null },
     deletedAt: { type: Date, default: null }, // null = đang dùng, có ngày = ở thùng rác
@@ -37,7 +43,7 @@ const contactSchema = new Schema(
 // Tên + thứ tự khóa khớp đúng với index đã tạo trong Compass (npm run db:setup tạo lại y hệt).
 contactSchema.index({ 'phones.normalized': 1 }, { unique: true, name: 'uniq_phone_normalized' });
 contactSchema.index({ deletedAt: 1, nameSearch: 1 }, { name: 'active_name_az' });
-contactSchema.index({ deletedAt: 1, groupId: 1, nameSearch: 1 }, { name: 'active_group_name' });
+contactSchema.index({ deletedAt: 1, groupIds: 1, nameSearch: 1 }, { name: 'active_groups_name' });
 contactSchema.index({ deletedAt: 1, isFavorite: 1, nameSearch: 1 }, { name: 'active_favorite_name' });
 
 export const Contact = mongoose.model('Contact', contactSchema);

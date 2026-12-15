@@ -72,3 +72,30 @@ test('lịch sử: xóa mục tồn tại, mục không có trả 404', async ()
   assert.equal((await api('DELETE', `/history/${created.data._id}`)).status, 404);
   assert.equal((await api('DELETE', '/history/abc')).status, 400);
 });
+
+test('lịch sử gần đây: mới nhất trước, kèm tên, bỏ liên lạc ở thùng rác, giới hạn theo limit', async () => {
+  const an = await createContact(api, 'An', '0900000014');
+  const binh = await createContact(api, 'Bình', '0900000015');
+  const add = (contact, occurredAt, note) => api('POST', `/contacts/${contact._id}/history`, { occurredAt, type: 'call', note });
+  await add(an, '2025-01-01T10:00:00.000Z', 'cũ nhất');
+  await add(binh, '2025-03-01T10:00:00.000Z', 'mới nhất');
+  await add(an, '2025-02-01T10:00:00.000Z', 'giữa');
+
+  const all = await api('GET', '/history');
+  assert.equal(all.status, 200);
+  assert.deepEqual(all.data.map((item) => [item.contactName, item.note]), [
+    ['Bình', 'mới nhất'], ['An', 'giữa'], ['An', 'cũ nhất'],
+  ]);
+  assert.equal(all.data[0].contactId, binh._id);
+
+  assert.deepEqual((await api('GET', '/history?limit=2')).data.map((item) => item.note), ['mới nhất', 'giữa']);
+
+  await api('DELETE', `/contacts/${binh._id}`);
+  assert.deepEqual((await api('GET', '/history')).data.map((item) => item.note), ['giữa', 'cũ nhất']);
+});
+
+test('lịch sử gần đây: limit sai -> 400', async () => {
+  for (const limit of ['0', '51', 'abc', '1.5']) {
+    assert.equal((await api('GET', `/history?limit=${limit}`)).status, 400, limit);
+  }
+});

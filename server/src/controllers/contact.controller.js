@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { Contact } from '../models/Contact.js';
 import { ContactHistory } from '../models/ContactHistory.js';
-import { Group } from '../models/Group.js';
+import { Group, MAX_GROUPS_PER_CONTACT } from '../models/Group.js';
 import { AppError } from '../utils/AppError.js';
 import { normalizeEmail, normalizePhone, toNameSearch } from '../utils/normalize.js';
 import { purgeDateOf, purgeTrashed, TRASH_RETENTION_DAYS } from '../services/trash.service.js';
@@ -75,6 +75,28 @@ function parseItems(list, field, { normalize, regex, formatMessage }, errors) {
   return items;
 }
 
+// groupIds: mảng id nhóm (thiếu = []), tối đa MAX_GROUPS_PER_CONTACT, không trùng, nhóm phải tồn tại
+async function parseGroupIds(raw, errors) {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) {
+    errors.push({ field: 'groupIds', message: 'Danh sách nhóm không hợp lệ' });
+    return [];
+  }
+  const ids = raw.map((id) => String(id).trim());
+  if (ids.some((id) => !mongoose.isValidObjectId(id))) {
+    errors.push({ field: 'groupIds', message: 'Nhóm không hợp lệ' });
+  } else if (new Set(ids).size !== ids.length) {
+    errors.push({ field: 'groupIds', message: 'Một nhóm bị chọn nhiều lần' });
+  } else if (ids.length > MAX_GROUPS_PER_CONTACT) {
+    errors.push({ field: 'groupIds', message: `Mỗi liên lạc chỉ thuộc tối đa ${MAX_GROUPS_PER_CONTACT} nhóm` });
+  } else if (ids.length && (await Group.countDocuments({ _id: { $in: ids } })) !== ids.length) {
+    errors.push({ field: 'groupIds', message: 'Nhóm không tồn tại' });
+  } else {
+    return ids;
+  }
+  return [];
+}
+
 // Dùng chung cho thêm (POST) và sửa (PUT). PUT gửi đầy đủ dữ liệu như form.
 async function buildContactData(body = {}) {
   const errors = [];
@@ -100,12 +122,7 @@ async function buildContactData(body = {}) {
     errors.push({ field: 'birthDate', message: 'Ngày sinh không được ở tương lai' });
   }
 
-  const groupId = optionalString(body.groupId);
-  if (groupId && !mongoose.isValidObjectId(groupId)) {
-    errors.push({ field: 'groupId', message: 'Nhóm không hợp lệ' });
-  } else if (groupId && !(await Group.exists({ _id: groupId }))) {
-    errors.push({ field: 'groupId', message: 'Nhóm không tồn tại' });
-  }
+  const groupIds = await parseGroupIds(body.groupIds, errors);
 
   if (body.isFavorite !== undefined && typeof body.isFavorite !== 'boolean') {
     errors.push({ field: 'isFavorite', message: 'Phải là true hoặc false' });
@@ -120,7 +137,7 @@ async function buildContactData(body = {}) {
     emails,
     address: optionalString(body.address),
     birthDate,
-    groupId,
+    groupIds,
     isFavorite: body.isFavorite === true,
     note: optionalString(body.note),
   };
@@ -155,7 +172,7 @@ export async function listContacts(req, res) {
   }
   if (groupId) {
     if (!mongoose.isValidObjectId(groupId)) throw new AppError(400, 'INVALID_ID', 'groupId không hợp lệ');
-    filter.groupId = groupId;
+    filter.groupIds = groupId; // khớp nếu mảng groupIds có chứa nhóm này
   }
   if (favorite === 'true') filter.isFavorite = true;
 

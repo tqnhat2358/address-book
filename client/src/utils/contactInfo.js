@@ -1,0 +1,31 @@
+// Hàm dùng chung cho trang danh bạ và trang chi tiết: sinh nhật, loại lịch sử liên hệ
+
+// Số ngày đến sinh nhật kế tiếp (0 = hôm nay), null nếu không có ngày sinh
+export function daysUntilBirthday(birthDate) {
+  if (!birthDate) return null;
+  const [, month, day] = birthDate.split('-').map(Number);
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+  let next = new Date(now.getFullYear(), month - 1, day);
+  if (next < today) next = new Date(now.getFullYear() + 1, month - 1, day);
+
+  return Math.round((next - today) / (24 * 60 * 60 * 1000));
+}
+
+export function isSoon(days) {
+  return days !== null && days <= 30;
+}
+
+export function birthdayText(days) {
+  return days === 0 ? 'Sinh nhật hôm nay' : `Còn ${days} ngày đến sinh nhật`;
+}
+
+// "1999-05-20" -> "20/05"
+export function birthdayDayMonth(birthDate) {
+  const [, month, day] = birthDate.split('-');
+  return `${day}/${month}`;
+}
+
+export const HISTORY_TYPES = { call: 'Gọi điện', meeting: 'Gặp mặt', message: 'Nhắn tin' };
+export const HISTORY_ICONS = { call: '📞', meeting: '🤝', message: '💬' };

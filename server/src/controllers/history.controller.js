@@ -29,6 +29,34 @@ function parseHistoryData(body = {}) {
   return { occurredAt, type, note };
 }
 
+// GET /api/history?limit=5 -> các lần liên hệ mới nhất của mọi liên lạc (bỏ liên lạc ở thùng rác), kèm tên
+export async function listRecentHistory(req, res) {
+  const limitText = req.query.limit ?? '5';
+  const limit = Number(limitText);
+  if (!/^\d+$/.test(limitText) || limit < 1 || limit > 50) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Dữ liệu không hợp lệ', [
+      { field: 'limit', message: 'limit phải là số nguyên từ 1 đến 50' },
+    ]);
+  }
+
+  const history = await ContactHistory.aggregate([
+    { $sort: { occurredAt: -1, _id: -1 } },
+    {
+      $lookup: {
+        from: 'contacts',
+        localField: 'contactId',
+        foreignField: '_id',
+        pipeline: [{ $match: { deletedAt: null } }, { $project: { name: 1 } }],
+        as: 'contact',
+      },
+    },
+    { $unwind: '$contact' }, // liên lạc ở thùng rác không khớp -> bị bỏ
+    { $limit: limit },
+    { $project: { contactId: 1, occurredAt: 1, type: 1, note: 1, contactName: '$contact.name' } },
+  ]);
+  res.json({ success: true, data: history });
+}
+
 export async function listContactHistory(req, res) {
   const contactExists = await Contact.exists({ _id: req.params.contactId });
   if (!contactExists) throw new AppError(404, 'CONTACT_NOT_FOUND', 'Không tìm thấy liên lạc');

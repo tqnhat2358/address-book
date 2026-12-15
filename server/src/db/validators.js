@@ -24,7 +24,7 @@ export const validators = {
         emails: { bsonType: 'array', items: item },
         address: { bsonType: ['string', 'null'] },
         birthDate: { bsonType: ['string', 'null'], pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
-        groupId: { bsonType: ['objectId', 'null'] },
+        groupIds: { bsonType: 'array', maxItems: 3, uniqueItems: true, items: { bsonType: 'objectId' } },
         isFavorite: { bsonType: 'bool' },
         note: { bsonType: ['string', 'null'] },
         deletedAt: { bsonType: ['date', 'null'] },
@@ -38,7 +38,7 @@ export const validators = {
       bsonType: 'object',
       required: ['name', 'nameSearch', 'createdAt', 'updatedAt'],
       properties: {
-        name: { bsonType: 'string', minLength: 1 },
+        name: { bsonType: 'string', minLength: 1, maxLength: 50 },
         nameSearch: { bsonType: 'string', minLength: 1 },
         createdAt: { bsonType: 'date' },
         updatedAt: { bsonType: 'date' },
