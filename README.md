@@ -47,12 +47,12 @@ client/src/
 
 | Người | Phụ trách | File chính |
 |---|---|---|
-| 1 | MongoDB, kết nối DB, backend liên lạc, xóa mềm, thùng rác (cả giao diện), khôi phục, xóa vĩnh viễn | `server/src/routes/contact.routes.js`, `controllers/contact.controller.js`, `client/src/pages/TrashPage.jsx` |
-| 2 | Giao diện danh sách, tìm kiếm, sắp xếp, nhóm, yêu thích, thao tác hàng loạt | `client/src/pages/ContactListPage.jsx` |
-| 3 | Trang chi tiết, form thêm/sửa, kiểm tra nhập, sinh nhật (cả backend), tel:/mailto:, giao diện lịch sử | `ContactDetailPage.jsx`, `ContactFormPage.jsx`, `server/src/routes/birthday.routes.js`, `controllers/birthday.controller.js` |
+| 1 | MongoDB, kết nối DB, model/validator, xóa mềm, thùng rác (cả giao diện), khôi phục, xóa vĩnh viễn, tự dọn thùng rác | `config/db.js`, `db/*`, `models/*`, `controllers/trash.controller.js`, `services/trash.service.js`, `server/src/routes/contact.routes.js`, `client/src/pages/TrashPage.jsx` |
+| 2 | Giao diện danh sách, tìm kiếm, sắp xếp, nhóm, yêu thích, thao tác hàng loạt (cả backend) | `client/src/pages/ContactListPage.jsx`, `controllers/contactList.controller.js`, `server/src/routes/group.routes.js`, `controllers/group.controller.js` |
+| 3 | Trang chi tiết, form thêm/sửa, kiểm tra nhập (cả backend), sinh nhật (cả backend), tel:/mailto:, giao diện lịch sử | `ContactDetailPage.jsx`, `ContactFormPage.jsx`, `controllers/contact.controller.js`, `server/src/routes/birthday.routes.js`, `controllers/birthday.controller.js` |
 | 4 | Nhập/xuất Excel, backend lịch sử liên hệ | `server/src/routes/excel.routes.js`, `history.routes.js`, `ImportExportPage.jsx` |
 
-**Chưa có người nhận (nhóm cần chốt):** backend thao tác hàng loạt.
+**Việc còn lại:** người 2 viết backend thao tác hàng loạt (đang làm ở client bằng nhiều lệnh `PUT`).
 
 Endpoint đề xuất cho từng module được ghi ở đầu mỗi file trong `server/src/routes/`. Ai đổi endpoint thì cập nhật comment đó.
 
