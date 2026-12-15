@@ -1,13 +1,14 @@
 import { Router } from 'express';
 import { validateObjectId } from '../middlewares/validateObjectId.js';
 import { createContact, getContact, updateContact } from '../controllers/contact.controller.js';
-import { listContacts } from '../controllers/contactList.controller.js';
+import { bulkUpdateContacts, listContacts } from '../controllers/contactList.controller.js';
 import {
   deleteContactPermanently, deleteManyPermanently, emptyTrash, listTrash, restoreContact, restoreMany, softDeleteContact,
 } from '../controllers/trash.controller.js';
 
 // Người 2 (contactList.controller.js): danh sách, tìm kiếm, lọc, sắp xếp
 //   GET    /api/contacts                ?q=&groupId=&favorite=true  (chỉ deletedAt = null, sắp xếp nameSearch A-Z)
+//   POST   /api/contacts/bulk           body { ids, action, groupId? } -> thao tác hàng loạt
 // Người 3 (contact.controller.js): xem chi tiết, thêm, sửa, kiểm tra dữ liệu nhập
 //   GET    /api/contacts/:id
 //   POST   /api/contacts
@@ -26,6 +27,7 @@ router.param('id', validateObjectId);
 
 // Các route /trash phải đứng trước /:id
 router.get('/', listContacts);
+router.post('/bulk', bulkUpdateContacts);
 router.get('/trash', listTrash);
 router.post('/trash/restore', restoreMany);
 router.post('/trash/delete', deleteManyPermanently);

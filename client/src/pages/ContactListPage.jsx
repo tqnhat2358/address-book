@@ -11,8 +11,6 @@ function getPrimaryValue(items) {
   return (items.find((item) => item.isPrimary) || items[0]).value;
 }
 
-const MAX_GROUPS = 3; // khớp với giới hạn ở server
-
 function getContactUpdateBody(contact, { groupIds = contact.groupIds || [], isFavorite = contact.isFavorite } = {}) {
   return {
     name: contact.name,
@@ -63,7 +61,7 @@ export default function ContactListPage() {
   const birthdayDays = new Map((upcoming || []).map((contact) => [contact._id, contact.daysUntil]));
   const groupNames = new Map(groups.map((group) => [group._id, group.name]));
 
-  async function performBulkAction(action, actionLabel) {
+  async function performBulkAction(action, actionLabel, extra = {}) {
     const targets = contacts.filter((contact) => selectedIds.has(contact._id));
     if (targets.length === 0) return;
 
@@ -71,16 +69,22 @@ export default function ContactListPage() {
     setBulkMessage('');
 
     try {
-      const results = await Promise.allSettled(
-        targets.map((contact) => Promise.resolve().then(() => action(contact))),
-      );
-      const failures = results.flatMap((result, index) => (
-        result.status === 'rejected'
-          ? [{ contact: targets[index], reason: result.reason }]
-          : []
-      ));
-      const succeededCount = results.length - failures.length;
-      const resultMessage = `${succeededCount} / ${results.length} liên lạc ${actionLabel}.`;
+      const data = await http('/contacts/bulk', {
+        method: 'POST',
+        body: {
+          ids: targets.map((contact) => contact._id),
+          action,
+          ...extra,
+        },
+      });
+      const failures = data.results
+        .filter((result) => result.status === 'failed')
+        .map((result) => ({
+          contact: targets.find((contact) => contact._id === result.id),
+          reason: { message: result.message },
+        }))
+        .filter(({ contact }) => contact);
+      const resultMessage = `${data.succeededCount} / ${targets.length} liên lạc ${actionLabel}.`;
       const failureDetails = failures.map(({ contact, reason }) => (
         `${contact.name}: ${reason?.message || 'Lỗi không xác định'}`
       ));
@@ -93,6 +97,9 @@ export default function ContactListPage() {
           : resultMessage,
       );
       setReloadKey((key) => key + 1);
+    } catch (requestError) {
+      setBulkHasError(true);
+      setBulkMessage(requestError?.message || 'Không thể xử lý hàng loạt.');
     } finally {
       setBulkLoading(false);
     }
@@ -141,21 +148,11 @@ export default function ContactListPage() {
   function bulkChangeGroup(adding) {
     const target = groups.find((group) => group._id === targetGroupId);
     if (!target) return;
-    performBulkAction((contact) => {
-      const current = contact.groupIds || [];
-      const has = current.includes(target._id);
-      if (adding && has) return contact;
-      if (!adding && !has) return contact;
-      if (adding && current.length >= MAX_GROUPS) {
-        throw new Error(`đã đủ ${MAX_GROUPS} nhóm`);
-      }
-      return http(`/contacts/${contact._id}`, {
-        method: 'PUT',
-        body: getContactUpdateBody(contact, {
-          groupIds: adding ? [...current, target._id] : current.filter((id) => id !== target._id),
-        }),
-      });
-    }, adding ? `đã được thêm vào nhóm "${target.name}"` : `đã được bỏ khỏi nhóm "${target.name}"`);
+    performBulkAction(
+      adding ? 'addGroup' : 'removeGroup',
+      adding ? `đã được thêm vào nhóm "${target.name}"` : `đã được bỏ khỏi nhóm "${target.name}"`,
+      { groupId: target._id },
+    );
   }
 
   useEffect(() => {
@@ -391,26 +388,14 @@ export default function ContactListPage() {
             <button
               type="button"
               disabled={bulkLoading}
-              onClick={() => performBulkAction(
-                (contact) => http(`/contacts/${contact._id}`, {
-                  method: 'PUT',
-                  body: getContactUpdateBody(contact, { isFavorite: true }),
-                }),
-                'đã đánh dấu yêu thích',
-              )}
+              onClick={() => performBulkAction('favorite', 'đã đánh dấu yêu thích')}
             >
               <span className="star-icon star-icon--on" aria-hidden="true">★</span> Đánh dấu yêu thích
             </button>
             <button
               type="button"
               disabled={bulkLoading}
-              onClick={() => performBulkAction(
-                (contact) => http(`/contacts/${contact._id}`, {
-                  method: 'PUT',
-                  body: getContactUpdateBody(contact, { isFavorite: false }),
-                }),
-                'đã bỏ yêu thích',
-              )}
+              onClick={() => performBulkAction('unfavorite', 'đã bỏ yêu thích')}
             >
               <span className="star-icon" aria-hidden="true">☆</span> Bỏ yêu thích
             </button>
@@ -450,10 +435,7 @@ export default function ContactListPage() {
               disabled={bulkLoading}
               onClick={() => {
                 if (window.confirm(`Chuyển ${selectedIds.size} liên lạc vào thùng rác?`)) {
-                  performBulkAction(
-                    (contact) => http(`/contacts/${contact._id}`, { method: 'DELETE' }),
-                    'đã chuyển vào thùng rác',
-                  );
+                  performBulkAction('trash', 'đã chuyển vào thùng rác');
                 }
               }}
             >
