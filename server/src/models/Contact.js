@@ -29,7 +29,7 @@ const contactSchema = new Schema(
     groupIds: {
       type: [{ type: Schema.Types.ObjectId, ref: 'Group' }],
       default: [],
-      validate: { validator: (v) => v.length <= MAX_GROUPS_PER_CONTACT, message: 'Tối đa 3 nhóm' },
+      validate: { validator: (v) => v.length <= MAX_GROUPS_PER_CONTACT, message: `Tối đa ${MAX_GROUPS_PER_CONTACT} nhóm` },
     },
     isFavorite: { type: Boolean, default: false },
     note: { type: String, default: null },

@@ -74,7 +74,8 @@ function ContactForm({ id }) {
             emails: contact.emails,
             address: contact.address || '',
             birthDate: contact.birthDate ? ymdToDmy(contact.birthDate) : '',
-            groupIds: contact.groupIds || [],
+            // Bỏ id của nhóm đã bị xóa (nếu còn sót) để không bị tính vào giới hạn mà người dùng lại không thấy để bỏ chọn
+            groupIds: (contact.groupIds || []).filter((groupId) => groupList.some((group) => group._id === groupId)),
             isFavorite: contact.isFavorite,
             note: contact.note || '',
           });

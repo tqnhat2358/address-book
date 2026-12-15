@@ -7,8 +7,14 @@ export function daysUntilBirthday(birthDate) {
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
-  let next = new Date(now.getFullYear(), month - 1, day);
-  if (next < today) next = new Date(now.getFullYear() + 1, month - 1, day);
+  // Sinh ngày 29/02: năm không nhuận tính là 28/02 (new Date(năm, 1, 29) sẽ tự nhảy sang 01/03)
+  const birthdayIn = (year) => {
+    const isLeap = new Date(year, 1, 29).getMonth() === 1;
+    return new Date(year, month - 1, month === 2 && day === 29 && !isLeap ? 28 : day);
+  };
+
+  let next = birthdayIn(now.getFullYear());
+  if (next < today) next = birthdayIn(now.getFullYear() + 1);
 
   return Math.round((next - today) / (24 * 60 * 60 * 1000));
 }

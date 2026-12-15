@@ -1,6 +1,8 @@
 // Validator ($jsonSchema) của 3 collection, chép nguyên từ DB gốc trong Compass.
 // src/db/setup.js dùng file này để máy khác (và DB test) có database giống hệt.
 
+import { MAX_GROUPS_PER_CONTACT } from '../models/Group.js';
+
 const item = {
   bsonType: 'object',
   required: ['value', 'normalized', 'label', 'isPrimary'],
@@ -24,7 +26,7 @@ export const validators = {
         emails: { bsonType: 'array', items: item },
         address: { bsonType: ['string', 'null'] },
         birthDate: { bsonType: ['string', 'null'], pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
-        groupIds: { bsonType: 'array', maxItems: 3, uniqueItems: true, items: { bsonType: 'objectId' } },
+        groupIds: { bsonType: 'array', maxItems: MAX_GROUPS_PER_CONTACT, uniqueItems: true, items: { bsonType: 'objectId' } },
         isFavorite: { bsonType: 'bool' },
         note: { bsonType: ['string', 'null'] },
         deletedAt: { bsonType: ['date', 'null'] },
