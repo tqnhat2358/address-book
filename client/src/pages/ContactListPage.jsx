@@ -39,6 +39,9 @@ export default function ContactListPage() {
   const [groupsError, setGroupsError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [reloadGroupsKey, setReloadGroupsKey] = useState(0);
+  const [newGroupName, setNewGroupName] = useState('');
+  const [creatingGroup, setCreatingGroup] = useState(false);
+  const [newGroupError, setNewGroupError] = useState('');
   const sortedContacts = [...contacts].sort((first, second) => {
     const firstName = first.nameSearch || first.name;
     const secondName = second.nameSearch || second.name;
@@ -81,6 +84,29 @@ export default function ContactListPage() {
       setReloadKey((key) => key + 1);
     } finally {
       setBulkLoading(false);
+    }
+  }
+
+  // Tạo nhóm mới rồi tải lại danh sách nhóm
+  async function handleCreateGroup(event) {
+    event.preventDefault();
+    const name = newGroupName.trim();
+    if (!name) {
+      setNewGroupError('Tên nhóm không được để trống');
+      return;
+    }
+
+    setCreatingGroup(true);
+    setNewGroupError('');
+    try {
+      await http('/groups', { method: 'POST', body: { name } });
+      setNewGroupName('');
+      setReloadGroupsKey((key) => key + 1);
+    } catch (requestError) {
+      // vd trùng tên nhóm
+      setNewGroupError(requestError?.errors?.[0]?.message || requestError?.message || 'Không thể tạo nhóm.');
+    } finally {
+      setCreatingGroup(false);
     }
   }
 
@@ -221,6 +247,25 @@ export default function ContactListPage() {
           </select>
         </div>
       </div>
+
+      <form className="contact-list__new-group" onSubmit={handleCreateGroup}>
+        <label htmlFor="new-group-name">Tạo nhóm mới</label>
+        <div className="contact-list__new-group-controls">
+          <input
+            id="new-group-name"
+            value={newGroupName}
+            onChange={(event) => {
+              setNewGroupName(event.target.value);
+              setNewGroupError('');
+            }}
+            placeholder="Ví dụ: Gia đình"
+          />
+          <button type="submit" disabled={creatingGroup}>
+            {creatingGroup ? 'Đang thêm...' : 'Thêm nhóm'}
+          </button>
+        </div>
+        {newGroupError && <p className="contact-list__new-group-error" role="alert">{newGroupError}</p>}
+      </form>
 
       {groupsError && (
         <div className="contact-list__message contact-list__message--error" role="alert">
