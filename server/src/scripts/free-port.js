@@ -1,6 +1,9 @@
 // Chạy trước `npm run dev`: nếu cổng API còn bị server cũ của app này giữ (vd terminal đã đóng nhưng tiến trình
 // vẫn chạy ngầm) thì tắt nó. Chương trình khác đang dùng cổng thì không đụng vào, chỉ báo lỗi.
+// "Server của app này" = đúng PID mà src/server.js của repo này ghi vào server/.server.pid lúc mở cổng,
+// nên server `node src/server.js` của project khác không bao giờ bị tắt nhầm.
 import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { env } from '../config/env.js';
 
 const isWindows = process.platform === 'win32';
@@ -31,10 +34,19 @@ function commandLine(pid) {
     : run(`ps -o command= -p ${pid}`);
 }
 
+function ourServerPid() {
+  try {
+    return Number(readFileSync(new URL('../../.server.pid', import.meta.url), 'utf8').trim()) || null;
+  } catch {
+    return null; // chưa có file -> chưa từng chạy server, hoặc đã bị xóa
+  }
+}
+
 const port = env.port;
 for (const pid of listeningPids(port)) {
   const command = commandLine(pid).trim();
-  if (/node/i.test(command) && command.includes('src/server.js')) {
+  // Kiểm tra thêm dòng lệnh để không tắt nhầm khi PID cũ trong file đã được hệ điều hành cấp cho chương trình khác
+  if (pid === ourServerPid() && /node/i.test(command) && command.includes('src/server.js')) {
     process.kill(pid);
     console.log(`Đã tắt server cũ đang giữ cổng ${port} (PID ${pid}).`);
   } else {

@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs';
 import { createApp } from './app.js';
 import { connectDB } from './config/db.js';
 import { env } from './config/env.js';
@@ -15,6 +16,8 @@ try {
       );
       process.exit(1);
     }
+    // Ghi PID vào server/.server.pid để scripts/free-port.js nhận ra server của repo này
+    writeFileSync(new URL('../.server.pid', import.meta.url), String(process.pid));
     console.log(`API: http://localhost:${env.port}/api`);
   });
   startTrashPurgeJob();

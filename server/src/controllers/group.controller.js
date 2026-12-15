@@ -13,6 +13,8 @@ async function parseGroupName(body, excludeId) {
   if (name.length > GROUP_NAME_MAX_LENGTH) {
     fail(400, 'VALIDATION_ERROR', `Tên nhóm tối đa ${GROUP_NAME_MAX_LENGTH} ký tự`);
   }
+  // File Excel ngăn cách các nhóm bằng ';' -> tên có ';' thì xuất xong không nhập lại được
+  if (name.includes(';')) fail(400, 'VALIDATION_ERROR', 'Tên nhóm không được chứa dấu ;');
 
   // "Gia đình" và "gia dinh" coi là trùng
   const nameSearch = toNameSearch(name);
@@ -48,9 +50,12 @@ export async function createGroup(req, res) {
 
 // PUT /api/groups/:id  body: { name }
 export async function updateGroup(req, res) {
-  const data = await parseGroupName(req.body, req.params.id);
-  const group = await Group.findByIdAndUpdate(req.params.id, data, { returnDocument: 'after', runValidators: true });
+  // Kiểm tra nhóm có tồn tại trước, không thì nhóm đã xóa có thể bị báo trùng tên (409) thay vì 404
+  const group = await Group.findById(req.params.id);
   if (!group) throw new AppError(404, 'GROUP_NOT_FOUND', 'Không tìm thấy nhóm');
+
+  group.set(await parseGroupName(req.body, group._id));
+  await group.save();
   res.json({ success: true, data: group });
 }
 
@@ -59,10 +64,13 @@ export async function deleteGroup(req, res) {
   const group = await Group.findById(req.params.id);
   if (!group) throw new AppError(404, 'GROUP_NOT_FOUND', 'Không tìm thấy nhóm');
 
+  // Xóa nhóm TRƯỚC rồi mới gỡ khỏi liên lạc: nhóm mất rồi thì lần lưu liên lạc sau đó bị parseGroupIds chặn.
+  // Làm ngược lại thì một lần lưu chen vào giữa dễ ghi lại id nhóm sau khi đã gỡ, để lại id "mồ côi" trên liên lạc.
+  // Không có transaction nên vẫn còn khe rất hẹp; form sửa liên lạc tự bỏ id nhóm không còn tồn tại.
+  await group.deleteOne();
   const { modifiedCount } = await Contact.updateMany(
     { groupIds: group._id },
     { $pull: { groupIds: group._id } },
   );
-  await group.deleteOne();
   res.json({ success: true, data: { _id: group._id, removedFromContacts: modifiedCount } });
 }

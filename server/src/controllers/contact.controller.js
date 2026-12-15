@@ -82,7 +82,8 @@ async function parseGroupIds(raw, errors) {
     errors.push({ field: 'groupIds', message: 'Danh sách nhóm không hợp lệ' });
     return [];
   }
-  const ids = raw.map((id) => String(id).trim());
+  // Viết thường để cùng một id viết hoa/thường bị bắt là trùng
+  const ids = raw.map((id) => String(id).trim().toLowerCase());
   if (ids.some((id) => !mongoose.isValidObjectId(id))) {
     errors.push({ field: 'groupIds', message: 'Nhóm không hợp lệ' });
   } else if (new Set(ids).size !== ids.length) {

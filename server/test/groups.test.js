@@ -23,7 +23,7 @@ test('nhóm: thêm chuẩn hóa khoảng trắng; trống, quá 50 ký tự -> 4
   assert.equal(created.status, 201);
   assert.equal(created.data.name, 'Bạn thân');
 
-  for (const name of ['', '   ', 123, 'a'.repeat(51)]) {
+  for (const name of ['', '   ', 123, 'a'.repeat(51), 'Bạn; đồng nghiệp']) {
     const res = await api('POST', '/groups', { name });
     assert.equal(res.status, 400, JSON.stringify(name));
     assert.equal(res.errors[0].field, 'name');
@@ -48,6 +48,8 @@ test('nhóm: sửa tên; giữ nguyên tên của chính nó được; trùng nh
   assert.equal((await api('PUT', `/groups/${family._id}`, { name: 'ban be' })).status, 409);
   assert.equal((await api('PUT', `/groups/${family._id}`, { name: '' })).status, 400);
   assert.equal((await api('PUT', '/groups/6650f0f0f0f0f0f0f0f0f0f0', { name: 'Mới' })).status, 404);
+  // nhóm không tồn tại mà tên trùng nhóm khác vẫn phải là 404, không phải 409
+  assert.equal((await api('PUT', '/groups/6650f0f0f0f0f0f0f0f0f0f0', { name: 'Bạn bè' })).status, 404);
   assert.equal((await api('PUT', '/groups/abc', { name: 'Mới' })).status, 400);
 });
 
@@ -93,6 +95,10 @@ test('liên lạc: tối đa 3 nhóm, không lặp nhóm, nhóm phải tồn t�
   const tooMany = await api('POST', '/contacts', body(ids));
   assert.equal(tooMany.status, 400);
   assert.match(tooMany.errors[0].message, /tối đa 3 nhóm/);
+
+  // cùng một id viết hoa/thường vẫn là chọn trùng
+  const sameIdUpper = await api('POST', '/contacts', body([ids[0], ids[0].toUpperCase()]));
+  assert.equal(sameIdUpper.errors[0].message, 'Một nhóm bị chọn nhiều lần');
 
   for (const groupIds of [[ids[0], ids[0]], ['6650f0f0f0f0f0f0f0f0f0f0'], ['abc'], ids[0]]) {
     const res = await api('POST', '/contacts', body(groupIds));
