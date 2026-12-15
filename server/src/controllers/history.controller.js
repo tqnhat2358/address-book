@@ -10,6 +10,8 @@ function parseHistoryData(body = {}) {
   const occurredAt = occurredAtText ? new Date(occurredAtText) : null;
   if (!occurredAt || Number.isNaN(occurredAt.getTime())) {
     errors.push({ field: 'occurredAt', message: 'Ngày giờ không hợp lệ' });
+  } else if (occurredAt > new Date()) {
+    errors.push({ field: 'occurredAt', message: 'Thời gian không được ở tương lai' });
   }
 
   const type = typeof body.type === 'string' ? body.type : '';

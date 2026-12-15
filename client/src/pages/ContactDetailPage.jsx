@@ -60,6 +60,11 @@ function ContactHistory({ id }) {
       setError('Vui lòng nhập ngày giờ và ghi chú');
       return;
     }
+    // Lịch sử là việc đã xảy ra nên không nhận thời gian ở tương lai
+    if (new Date(form.occurredAt) > new Date()) {
+      setError('Thời gian liên hệ không được ở tương lai');
+      return;
+    }
 
     setError('');
     setSaving(true);
