@@ -228,7 +228,7 @@ function parseIds(body) {
   if (!ids.every((id) => typeof id === 'string' && mongoose.isValidObjectId(id))) {
     throw new AppError(400, 'VALIDATION_ERROR', 'Dữ liệu không hợp lệ', [{ field: 'ids', message: 'Có ID không hợp lệ' }]);
   }
-  return [...new Set(ids)];
+  return [...new Set(ids.map((id) => id.toLowerCase()))];
 }
 
 // POST /api/contacts/bulk

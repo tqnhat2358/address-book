@@ -110,7 +110,7 @@ test('hàng loạt: yêu thích, bỏ yêu thích, thêm/bỏ nhóm và chuyển
   const binh = await createContact(api, 'Bình', '0900000012', { groupIds: [friends._id] });
 
   let res = await api('POST', '/contacts/bulk', {
-    ids: [an._id, binh._id],
+    ids: [an._id.toUpperCase(), binh._id],
     action: 'favorite',
   });
   assert.equal(res.status, 200);
