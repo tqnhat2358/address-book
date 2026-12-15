@@ -27,7 +27,6 @@ const EMPTY_HISTORY = { occurredAt: '', type: 'call', note: '' };
 
 function ContactHistory({ id }) {
   const [items, setItems] = useState(null); 
-  const [noBackend, setNoBackend] = useState(false);
   const [form, setForm] = useState(EMPTY_HISTORY);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -41,9 +40,7 @@ function ContactHistory({ id }) {
         const data = await http(`/contacts/${id}/history`);
         if (active) setItems(data);
       } catch (requestError) {
-        if (!active) return;
-        if (requestError.status === 404) setNoBackend(true); 
-        else setError(requestError.message);
+        if (active) setError(requestError.message);
       }
     }
 
@@ -100,53 +97,47 @@ function ContactHistory({ id }) {
     <section className="contact-detail__history">
       <h2>Lịch sử liên hệ</h2>
 
-      {noBackend ? (
-        <p>Chức năng lịch sử đang chờ backend</p>
-      ) : (
-        <>
-          {error && <p className="contact-detail__alert" role="alert">{error}</p>}
-          {!items && !error && <p role="status">Đang tải...</p>}
-          {items?.length === 0 && <p>Chưa có lịch sử liên hệ.</p>}
-          {items?.length > 0 && (
-            <ul className="contact-detail__history-list">
-              {items.map((item) => (
-                <li key={item._id}>
-                  <div>
-                    <strong>{HISTORY_TYPES[item.type]}</strong>
-                    {' - '}{new Date(item.occurredAt).toLocaleString('vi-VN')}
-                    <div className="contact-detail__note">{item.note}</div>
-                  </div>
-                  <button type="button" onClick={() => handleDelete(item._id)}>Xóa</button>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          <form className="contact-detail__history-form" onSubmit={handleAdd}>
-            <label>
-              Ngày giờ
-              <input
-                type="datetime-local"
-                value={form.occurredAt}
-                onChange={(event) => setField('occurredAt', event.target.value)}
-              />
-            </label>
-            <label>
-              Hình thức
-              <select value={form.type} onChange={(event) => setField('type', event.target.value)}>
-                {Object.entries(HISTORY_TYPES).map(([value, text]) => (
-                  <option key={value} value={value}>{text}</option>
-                ))}
-              </select>
-            </label>
-            <label className="contact-detail__history-note">
-              Ghi chú *
-              <textarea rows="2" value={form.note} onChange={(event) => setField('note', event.target.value)} />
-            </label>
-            <button type="submit" disabled={saving}>{saving ? 'Đang thêm...' : 'Thêm lịch sử'}</button>
-          </form>
-        </>
+      {error && <p className="contact-detail__alert" role="alert">{error}</p>}
+      {!items && !error && <p role="status">Đang tải...</p>}
+      {items?.length === 0 && <p>Chưa có lịch sử liên hệ.</p>}
+      {items?.length > 0 && (
+        <ul className="contact-detail__history-list">
+          {items.map((item) => (
+            <li key={item._id}>
+              <div>
+                <strong>{HISTORY_TYPES[item.type]}</strong>
+                {' - '}{new Date(item.occurredAt).toLocaleString('vi-VN')}
+                <div className="contact-detail__note">{item.note}</div>
+              </div>
+              <button type="button" onClick={() => handleDelete(item._id)}>Xóa</button>
+            </li>
+          ))}
+        </ul>
       )}
+
+      <form className="contact-detail__history-form" onSubmit={handleAdd}>
+        <label>
+          Ngày giờ
+          <input
+            type="datetime-local"
+            value={form.occurredAt}
+            onChange={(event) => setField('occurredAt', event.target.value)}
+          />
+        </label>
+        <label>
+          Hình thức
+          <select value={form.type} onChange={(event) => setField('type', event.target.value)}>
+            {Object.entries(HISTORY_TYPES).map(([value, text]) => (
+              <option key={value} value={value}>{text}</option>
+            ))}
+          </select>
+        </label>
+        <label className="contact-detail__history-note">
+          Ghi chú *
+          <textarea rows="2" value={form.note} onChange={(event) => setField('note', event.target.value)} />
+        </label>
+        <button type="submit" disabled={saving}>{saving ? 'Đang thêm...' : 'Thêm lịch sử'}</button>
+      </form>
     </section>
   );
 }
