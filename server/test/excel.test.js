@@ -73,3 +73,22 @@ test('xuất Excel: chỉ xuất liên lạc đang dùng và giữ định dạn
   assert.match(sheet.getCell('B2').value, /0900000003\*/);
   assert.match(sheet.getCell('C2').value, /active@example.com\*/);
 });
+
+test('nhập Excel: cột Yêu thích nhận x/có/yes/1/TRUE và không/no/0/FALSE/trống, giá trị khác báo lỗi', async () => {
+  const yes = ['x', 'X', 'Có', 'co', 'YES', 'y', '1', true];
+  const no = ['', 'Không', 'khong', 'No', 'n', '0', false];
+  const rows = [...yes, ...no].map((favorite, index) => (
+    [`Người ${index}`, `09100000${String(index).padStart(2, '0')}`, '', '', '', '', favorite, '']
+  ));
+  rows.push(['Giá trị lạ', '0910000099', '', '', '', '', 'thích', '']);
+
+  const result = await apiRaw('POST', '/excel/import', await workbookBuffer(rows));
+  assert.equal(result.status, 200);
+  assert.equal(result.data.importedCount, yes.length + no.length);
+  assert.deepEqual(result.data.errors.map((error) => [error.row, error.field]), [[rows.length + 1, 'favorite']]);
+
+  const contacts = await Contact.find().lean();
+  const favoriteOf = (index) => contacts.find((contact) => contact.name === `Người ${index}`).isFavorite;
+  yes.forEach((value, index) => assert.equal(favoriteOf(index), true, `"${value}" phải là có`));
+  no.forEach((value, index) => assert.equal(favoriteOf(yes.length + index), false, `"${value}" phải là không`));
+});

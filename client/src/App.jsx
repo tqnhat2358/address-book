@@ -9,7 +9,8 @@ export default function App() {
   return (
     <div className="layout">
       <nav className="nav">
-        <NavLink to="/">Danh bạ</NavLink>
+        <span className="nav__brand">📒 Sổ địa chỉ</span>
+        <NavLink to="/" end>Danh bạ</NavLink>
         <NavLink to="/contacts/new">Thêm liên lạc</NavLink>
         <NavLink to="/trash">Thùng rác</NavLink>
         <NavLink to="/excel">Nhập/Xuất Excel</NavLink>

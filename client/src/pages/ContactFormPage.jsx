@@ -1,7 +1,9 @@
 // Người 3: form thêm/sửa và kiểm tra dữ liệu nhập (dùng cho cả /contacts/new và /contacts/:id/edit).
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { http } from '../api/http.js';
+
+const MAX_GROUPS = 3; // khớp với giới hạn ở server
 
 const EMPTY_FORM = {
   name: '',
@@ -9,10 +11,32 @@ const EMPTY_FORM = {
   emails: [],
   address: '',
   birthDate: '',
-  groupId: '',
+  groupIds: [],
   isFavorite: false,
   note: '',
 };
+
+// Ô ngày sinh hiển thị dd/mm/yyyy, server lưu YYYY-MM-DD
+function ymdToDmy(ymd) {
+  const [y, m, d] = ymd.split('-');
+  return `${d}/${m}/${y}`;
+}
+
+// Trả về YYYY-MM-DD nếu là ngày có thật, ngược lại trả về null
+function dmyToYmd(text) {
+  const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text.trim());
+  if (!match) return null;
+  const [, d, m, y] = match.map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) return null;
+  return date.toISOString().slice(0, 10);
+}
+
+function todayYmd() {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
 
 export default function ContactFormPage() {
   const { id } = useParams();
@@ -29,6 +53,7 @@ function ContactForm({ id }) {
   const [loadError, setLoadError] = useState('');
   const [inTrash, setInTrash] = useState(false);
   const [saving, setSaving] = useState(false);
+  const datePickerRef = useRef(null);
 
   useEffect(() => {
     let active = true;
@@ -48,8 +73,8 @@ function ContactForm({ id }) {
             phones: contact.phones, // giữ nguyên cả isPrimary để không mất mục chính
             emails: contact.emails,
             address: contact.address || '',
-            birthDate: contact.birthDate || '',
-            groupId: contact.groupId || '',
+            birthDate: contact.birthDate ? ymdToDmy(contact.birthDate) : '',
+            groupIds: contact.groupIds || [],
             isFavorite: contact.isFavorite,
             note: contact.note || '',
           });
@@ -71,6 +96,10 @@ function ContactForm({ id }) {
     setForm({ ...form, [field]: value });
   }
 
+  function toggleGroup(groupId, checked) {
+    setField('groupIds', checked ? [...form.groupIds, groupId] : form.groupIds.filter((item) => item !== groupId));
+  }
+
   function setItem(list, index, key, value) {
     setField(list, form[list].map((item, i) => (i === index ? { ...item, [key]: value } : item)));
   }
@@ -90,6 +119,12 @@ function ContactForm({ id }) {
     form.phones.forEach((phone, i) => {
       if (!phone.value.trim()) newErrors[`phones[${i}].value`] = 'Số điện thoại không được để trống';
     });
+    if (form.birthDate.trim()) {
+      const ymd = dmyToYmd(form.birthDate);
+      if (!ymd) newErrors.birthDate = 'Ngày sinh phải có dạng dd/mm/yyyy và là ngày có thật';
+      else if (ymd > todayYmd()) newErrors.birthDate = 'Ngày sinh không được ở tương lai';
+    }
+    if (form.groupIds.length > MAX_GROUPS) newErrors.groupIds = `Chỉ chọn tối đa ${MAX_GROUPS} nhóm`;
     return newErrors;
   }
 
@@ -105,7 +140,7 @@ function ContactForm({ id }) {
 
     setSaving(true);
     try {
-      const body = { ...form, birthDate: form.birthDate || null, groupId: form.groupId || null };
+      const body = { ...form, birthDate: dmyToYmd(form.birthDate) };
       const saved = await http(id ? `/contacts/${id}` : '/contacts', {
         method: id ? 'PUT' : 'POST',
         body,
@@ -191,26 +226,57 @@ function ContactForm({ id }) {
           <input value={form.address} onChange={(event) => setField('address', event.target.value)} />
         </label>
 
-        <label className="contact-form__field">
-          Ngày sinh
-          <input
-            type="date"
-            value={form.birthDate}
-            onChange={(event) => setField('birthDate', event.target.value)}
-          />
-        </label>
+        <div className="contact-form__field">
+          <label htmlFor="birthDate">Ngày sinh</label>
+          <div className="contact-form__date">
+            <input
+              id="birthDate"
+              placeholder="dd/mm/yyyy"
+              value={form.birthDate}
+              onChange={(event) => setField('birthDate', event.target.value)}
+            />
+            <button type="button" aria-label="Chọn ngày trên lịch" onClick={() => datePickerRef.current.showPicker()}>
+              📅
+            </button>
+            {/* ô date ẩn, chỉ dùng để mở lịch của trình duyệt */}
+            <input
+              ref={datePickerRef}
+              type="date"
+              className="contact-form__date-picker"
+              tabIndex={-1}
+              aria-hidden="true"
+              max={todayYmd()}
+              value={dmyToYmd(form.birthDate) || ''}
+              onChange={(event) => setField('birthDate', event.target.value ? ymdToDmy(event.target.value) : '')}
+            />
+          </div>
+        </div>
         {showError('birthDate')}
 
-        <label className="contact-form__field">
-          Nhóm
-          <select value={form.groupId} onChange={(event) => setField('groupId', event.target.value)}>
-            <option value="">Không nhóm</option>
-            {groups.map((group) => (
-              <option key={group._id} value={group._id}>{group.name}</option>
-            ))}
-          </select>
-        </label>
-        {showError('groupId')}
+        <fieldset className="contact-form__group">
+          <legend>Nhóm ({form.groupIds.length}/{MAX_GROUPS})</legend>
+          {groups.length === 0 && <p className="text-muted">Chưa có nhóm nào. Tạo nhóm ở trang Danh bạ.</p>}
+          <div className="contact-form__groups">
+            {groups.map((group) => {
+              const checked = form.groupIds.includes(group._id);
+              return (
+                <label key={group._id} className={checked ? 'filter-chip filter-chip--on' : 'filter-chip'}>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    disabled={!checked && form.groupIds.length >= MAX_GROUPS}
+                    onChange={(event) => toggleGroup(group._id, event.target.checked)}
+                  />
+                  {group.name}
+                </label>
+              );
+            })}
+          </div>
+          {form.groupIds.length >= MAX_GROUPS && (
+            <p className="text-muted contact-form__hint">Đã chọn đủ {MAX_GROUPS} nhóm. Bỏ chọn một nhóm để chọn nhóm khác.</p>
+          )}
+          {showError('groupIds')}
+        </fieldset>
 
         <label className="contact-form__checkbox">
           <input

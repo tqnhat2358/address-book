@@ -65,7 +65,7 @@ export default function ImportExportPage() {
       <p>
         File .xlsx dùng các cột: Tên*, Số điện thoại*, Email, Địa chỉ, Ngày sinh,
         Nhóm, Yêu thích, Ghi chú. Các số điện thoại và email cách nhau bằng dấu ;
-        và dùng dấu * để đánh dấu mục chính.
+        và dùng dấu * để đánh dấu mục chính. Cột Nhóm ghi tối đa 3 nhóm đã có, cách nhau bằng dấu ;
       </p>
 
       <section className="excel-page__section">

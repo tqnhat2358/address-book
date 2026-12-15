@@ -1,20 +1,26 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { http } from '../api/http.js';
+import GroupManagerDialog from '../components/GroupManagerDialog.jsx';
+import {
+  HISTORY_ICONS, HISTORY_TYPES, birthdayDayMonth, birthdayText, daysUntilBirthday, isSoon,
+} from '../utils/contactInfo.js';
 
 function getPrimaryValue(items) {
   if (!items?.length) return '';
   return (items.find((item) => item.isPrimary) || items[0]).value;
 }
 
-function getContactUpdateBody(contact, { groupId = contact.groupId ?? null, isFavorite = contact.isFavorite } = {}) {
+const MAX_GROUPS = 3; // khớp với giới hạn ở server
+
+function getContactUpdateBody(contact, { groupIds = contact.groupIds || [], isFavorite = contact.isFavorite } = {}) {
   return {
     name: contact.name,
     phones: contact.phones,
     emails: contact.emails || [],
     address: contact.address,
     birthDate: contact.birthDate,
-    groupId,
+    groupIds,
     isFavorite,
     note: contact.note,
   };
@@ -39,9 +45,12 @@ export default function ContactListPage() {
   const [groupsError, setGroupsError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [reloadGroupsKey, setReloadGroupsKey] = useState(0);
-  const [newGroupName, setNewGroupName] = useState('');
-  const [creatingGroup, setCreatingGroup] = useState(false);
-  const [newGroupError, setNewGroupError] = useState('');
+  const [groupManagerOpen, setGroupManagerOpen] = useState(false);
+  const [upcoming, setUpcoming] = useState(null); // sinh nhật trong 30 ngày tới (không phụ thuộc bộ lọc)
+  const [upcomingError, setUpcomingError] = useState('');
+  const [recentHistory, setRecentHistory] = useState(null); // các lần liên hệ gần đây
+  const [recentHistoryError, setRecentHistoryError] = useState('');
+  const [favoriteBusyIds, setFavoriteBusyIds] = useState(() => new Set()); // liên lạc đang đổi yêu thích bằng nút sao
   const sortedContacts = [...contacts].sort((first, second) => {
     const firstName = first.nameSearch || first.name;
     const secondName = second.nameSearch || second.name;
@@ -87,27 +96,64 @@ export default function ContactListPage() {
     }
   }
 
-  // Tạo nhóm mới rồi tải lại danh sách nhóm
-  async function handleCreateGroup(event) {
-    event.preventDefault();
-    const name = newGroupName.trim();
-    if (!name) {
-      setNewGroupError('Tên nhóm không được để trống');
-      return;
-    }
-
-    setCreatingGroup(true);
-    setNewGroupError('');
+  // Bấm sao ở một dòng: bật/tắt yêu thích, cập nhật dòng đó tại chỗ (không tải lại cả bảng)
+  async function toggleFavorite(contact) {
+    setFavoriteBusyIds((previous) => new Set(previous).add(contact._id));
+    setBulkMessage('');
     try {
-      await http('/groups', { method: 'POST', body: { name } });
-      setNewGroupName('');
-      setReloadGroupsKey((key) => key + 1);
+      const updated = await http(`/contacts/${contact._id}`, {
+        method: 'PUT',
+        body: getContactUpdateBody(contact, { isFavorite: !contact.isFavorite }),
+      });
+      setContacts((previous) => previous
+        .map((item) => (item._id === updated._id ? updated : item))
+        .filter((item) => !favoritesOnly || item.isFavorite)); // đang lọc "chỉ yêu thích" thì bỏ dòng vừa tắt sao
     } catch (requestError) {
-      // vd trùng tên nhóm
-      setNewGroupError(requestError?.errors?.[0]?.message || requestError?.message || 'Không thể tạo nhóm.');
+      setBulkHasError(true);
+      setBulkMessage(`${contact.name}: ${requestError?.message || 'Không thể đổi yêu thích.'}`);
     } finally {
-      setCreatingGroup(false);
+      setFavoriteBusyIds((previous) => {
+        const next = new Set(previous);
+        next.delete(contact._id);
+        return next;
+      });
     }
+  }
+
+  function openGroupManager() {
+    setReloadGroupsKey((key) => key + 1); // tải lại để số liên lạc của từng nhóm là mới nhất
+    setGroupManagerOpen(true);
+  }
+
+  // Sau khi tạo/đổi tên/xóa nhóm trong popup
+  function handleGroupsChanged(change) {
+    setReloadGroupsKey((key) => key + 1);
+    if (change.type === 'delete') {
+      if (groupId === change.groupId) setGroupId('');
+      if (targetGroupId === change.groupId) setTargetGroupId('');
+      setReloadKey((key) => key + 1); // nhóm đã bị gỡ khỏi các liên lạc -> tải lại bảng
+    }
+  }
+
+  // Thêm/bỏ một nhóm cho các liên lạc đã chọn; liên lạc đã đủ 3 nhóm thì báo lỗi riêng liên lạc đó
+  function bulkChangeGroup(adding) {
+    const target = groups.find((group) => group._id === targetGroupId);
+    if (!target) return;
+    performBulkAction((contact) => {
+      const current = contact.groupIds || [];
+      const has = current.includes(target._id);
+      if (adding && has) return contact;
+      if (!adding && !has) return contact;
+      if (adding && current.length >= MAX_GROUPS) {
+        throw new Error(`đã đủ ${MAX_GROUPS} nhóm`);
+      }
+      return http(`/contacts/${contact._id}`, {
+        method: 'PUT',
+        body: getContactUpdateBody(contact, {
+          groupIds: adding ? [...current, target._id] : current.filter((id) => id !== target._id),
+        }),
+      });
+    }, adding ? `đã được thêm vào nhóm "${target.name}"` : `đã được bỏ khỏi nhóm "${target.name}"`);
   }
 
   useEffect(() => {
@@ -170,6 +216,43 @@ export default function ContactListPage() {
     };
   }, [reloadKey, searchQuery, groupId, favoritesOnly]);
 
+  // Sinh nhật sắp tới và liên hệ gần đây: tải lại khi danh sách thay đổi (vd vừa chuyển vào thùng rác)
+  useEffect(() => {
+    let active = true;
+
+    async function loadHighlights() {
+      const [contactsResult, historyResult] = await Promise.allSettled([
+        http('/contacts'),
+        http('/history?limit=5'),
+      ]);
+      if (!active) return;
+
+      if (contactsResult.status === 'fulfilled') {
+        setUpcomingError('');
+        setUpcoming(
+          contactsResult.value
+            .map((contact) => ({ ...contact, days: daysUntilBirthday(contact.birthDate) }))
+            .filter((contact) => isSoon(contact.days))
+            .sort((first, second) => first.days - second.days),
+        );
+      } else {
+        setUpcomingError(contactsResult.reason?.message || 'Không thể tải sinh nhật sắp tới.');
+      }
+
+      if (historyResult.status === 'fulfilled') {
+        setRecentHistoryError('');
+        setRecentHistory(historyResult.value);
+      } else {
+        setRecentHistoryError(historyResult.reason?.message || 'Không thể tải lịch sử liên hệ.');
+      }
+    }
+
+    loadHighlights();
+    return () => {
+      active = false;
+    };
+  }, [reloadKey]);
+
   return (
     <main className="contact-list">
       <header className="contact-list__header">
@@ -180,12 +263,56 @@ export default function ContactListPage() {
         <Link className="contact-list__add" to="/contacts/new">Thêm liên lạc</Link>
       </header>
 
-      <div className="contact-list__search">
-        <label htmlFor="contact-search">Tìm theo tên hoặc số điện thoại</label>
-        <div className="contact-list__search-controls">
+      <div className="contact-list__highlights">
+        <section className="card contact-list__birthdays" aria-labelledby="upcoming-title">
+          <h2 id="upcoming-title">🎂 Sinh nhật sắp tới</h2>
+          {upcomingError && <p className="text-error" role="alert">{upcomingError}</p>}
+          {!upcomingError && !upcoming && <p className="text-muted" role="status">Đang tải...</p>}
+          {upcoming?.length === 0 && <p className="text-muted">Không có sinh nhật nào trong 30 ngày tới.</p>}
+          {upcoming?.length > 0 && (
+            <ul className="highlight-list">
+              {upcoming.map((contact) => (
+                <li key={contact._id}>
+                  <Link to={`/contacts/${contact._id}`}>{contact.name}</Link>
+                  <span className={contact.days <= 7 ? 'badge badge--warm' : 'badge'}>
+                    {birthdayDayMonth(contact.birthDate)} · {contact.days === 0 ? 'Hôm nay' : `còn ${contact.days} ngày`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="card contact-list__recent" aria-labelledby="recent-title">
+          <h2 id="recent-title">🕘 Liên hệ gần đây</h2>
+          {recentHistoryError && <p className="text-error" role="alert">{recentHistoryError}</p>}
+          {!recentHistoryError && !recentHistory && <p className="text-muted" role="status">Đang tải...</p>}
+          {recentHistory?.length === 0 && <p className="text-muted">Chưa có lịch sử liên hệ.</p>}
+          {recentHistory?.length > 0 && (
+            <ul className="highlight-list">
+              {recentHistory.map((item) => (
+                <li key={item._id}>
+                  <div className="highlight-list__main">
+                    <span title={HISTORY_TYPES[item.type]}>{HISTORY_ICONS[item.type]}</span>
+                    <Link to={`/contacts/${item.contactId}`}>{item.contactName}</Link>
+                    <span className="highlight-list__note">{item.note}</span>
+                  </div>
+                  <time className="text-muted" dateTime={item.occurredAt}>
+                    {new Date(item.occurredAt).toLocaleDateString('vi-VN')}
+                  </time>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      <section className="card contact-list__toolbar" aria-label="Tìm kiếm và bộ lọc">
+        <div className="contact-list__search">
           <input
             id="contact-search"
             type="search"
+            aria-label="Tìm theo tên hoặc số điện thoại"
             value={searchTerm}
             disabled={bulkLoading}
             onChange={(event) => {
@@ -193,36 +320,38 @@ export default function ContactListPage() {
               setBulkMessage('');
               setSearchTerm(event.target.value);
             }}
-            placeholder="Nhập tên hoặc số điện thoại"
+            placeholder="🔍 Tìm theo tên hoặc số điện thoại"
           />
-          {searchTerm && (
-            <button type="button" disabled={bulkLoading} onClick={() => setSearchTerm('')}>
-              Xóa tìm kiếm
-            </button>
-          )}
         </div>
-      </div>
 
-      <div className="contact-list__filters">
-        <div className="contact-list__group-filter">
-          <label htmlFor="contact-group-filter">Lọc theo nhóm</label>
-          <select
-            id="contact-group-filter"
-            value={groupId}
-            onChange={(event) => {
-              setSelectedIds(new Set());
-              setBulkMessage('');
-              setGroupId(event.target.value);
-            }}
-            disabled={groupsLoading || Boolean(groupsError) || bulkLoading}
-          >
-            <option value="">Tất cả nhóm</option>
-            {groups.map((group) => (
-              <option key={group._id} value={group._id}>{group.name}</option>
-            ))}
-          </select>
-        </div>
-        <label className="contact-list__favorite-filter">
+        <select
+          id="contact-group-filter"
+          aria-label="Lọc theo nhóm"
+          value={groupId}
+          onChange={(event) => {
+            setSelectedIds(new Set());
+            setBulkMessage('');
+            setGroupId(event.target.value);
+          }}
+          disabled={groupsLoading || Boolean(groupsError) || bulkLoading}
+        >
+          <option value="">Tất cả nhóm</option>
+          {groups.map((group) => (
+            <option key={group._id} value={group._id}>{group.name}</option>
+          ))}
+        </select>
+
+        <select
+          id="contact-sort"
+          aria-label="Sắp xếp theo tên"
+          value={sortOrder}
+          onChange={(event) => setSortOrder(event.target.value)}
+        >
+          <option value="asc">Tên A → Z</option>
+          <option value="desc">Tên Z → A</option>
+        </select>
+
+        <label className={favoritesOnly ? 'filter-chip filter-chip--on' : 'filter-chip'}>
           <input
             type="checkbox"
             checked={favoritesOnly}
@@ -233,39 +362,21 @@ export default function ContactListPage() {
               setFavoritesOnly(event.target.checked);
             }}
           />
-          Chỉ hiện liên lạc yêu thích
+          ★ Chỉ yêu thích
         </label>
-        <div className="contact-list__sort-filter">
-          <label htmlFor="contact-sort">Sắp xếp theo tên</label>
-          <select
-            id="contact-sort"
-            value={sortOrder}
-            onChange={(event) => setSortOrder(event.target.value)}
-          >
-            <option value="asc">A–Z</option>
-            <option value="desc">Z–A</option>
-          </select>
-        </div>
-      </div>
 
-      <form className="contact-list__new-group" onSubmit={handleCreateGroup}>
-        <label htmlFor="new-group-name">Tạo nhóm mới</label>
-        <div className="contact-list__new-group-controls">
-          <input
-            id="new-group-name"
-            value={newGroupName}
-            onChange={(event) => {
-              setNewGroupName(event.target.value);
-              setNewGroupError('');
-            }}
-            placeholder="Ví dụ: Gia đình"
-          />
-          <button type="submit" disabled={creatingGroup}>
-            {creatingGroup ? 'Đang thêm...' : 'Thêm nhóm'}
-          </button>
-        </div>
-        {newGroupError && <p className="contact-list__new-group-error" role="alert">{newGroupError}</p>}
-      </form>
+        <button type="button" className="contact-list__new-group-button" onClick={openGroupManager}>
+          ⚙ Quản lý nhóm
+        </button>
+      </section>
+
+      <GroupManagerDialog
+        open={groupManagerOpen}
+        groups={groups}
+        loading={groupsLoading}
+        onClose={() => setGroupManagerOpen(false)}
+        onChanged={handleGroupsChanged}
+      />
 
       {groupsError && (
         <div className="contact-list__message contact-list__message--error" role="alert">
@@ -291,7 +402,7 @@ export default function ContactListPage() {
                 'đã đánh dấu yêu thích',
               )}
             >
-              Đánh dấu yêu thích
+              <span className="star-icon star-icon--on" aria-hidden="true">★</span> Đánh dấu yêu thích
             </button>
             <button
               type="button"
@@ -304,37 +415,38 @@ export default function ContactListPage() {
                 'đã bỏ yêu thích',
               )}
             >
-              Bỏ yêu thích
+              <span className="star-icon" aria-hidden="true">☆</span> Bỏ yêu thích
             </button>
+            <span className="contact-list__bulk-divider" aria-hidden="true" />
             <div className="contact-list__bulk-group">
-              <label htmlFor="bulk-contact-group">Chuyển nhóm</label>
+              <label htmlFor="bulk-contact-group">Nhóm</label>
               <select
                 id="bulk-contact-group"
                 value={targetGroupId}
                 onChange={(event) => setTargetGroupId(event.target.value)}
                 disabled={bulkLoading || groupsLoading || Boolean(groupsError)}
               >
-                <option value="">Không có nhóm</option>
+                <option value="">Chọn nhóm...</option>
                 {groups.map((group) => (
                   <option key={group._id} value={group._id}>{group.name}</option>
                 ))}
               </select>
               <button
                 type="button"
-                disabled={bulkLoading || groupsLoading || Boolean(groupsError)}
-                onClick={() => performBulkAction(
-                  (contact) => http(`/contacts/${contact._id}`, {
-                    method: 'PUT',
-                    body: getContactUpdateBody(contact, {
-                      groupId: targetGroupId || null,
-                    }),
-                  }),
-                  'đã được chuyển nhóm',
-                )}
+                disabled={!targetGroupId || bulkLoading || groupsLoading || Boolean(groupsError)}
+                onClick={() => bulkChangeGroup(true)}
               >
-                Áp dụng
+                ＋ Thêm vào nhóm
+              </button>
+              <button
+                type="button"
+                disabled={!targetGroupId || bulkLoading || groupsLoading || Boolean(groupsError)}
+                onClick={() => bulkChangeGroup(false)}
+              >
+                − Bỏ khỏi nhóm
               </button>
             </div>
+            <span className="contact-list__bulk-divider" aria-hidden="true" />
             <button
               type="button"
               className="contact-list__delete-selected"
@@ -439,11 +551,34 @@ export default function ContactListPage() {
                     </td>
                     <td>
                       <Link to={`/contacts/${contact._id}`}>{contact.name}</Link>
+                      {isSoon(daysUntilBirthday(contact.birthDate)) && (
+                        <span className="contact-list__cake" title={birthdayText(daysUntilBirthday(contact.birthDate))}>🎂</span>
+                      )}
                     </td>
                     <td>{getPrimaryValue(contact.phones) || '—'}</td>
                     <td>{getPrimaryValue(contact.emails) || '—'}</td>
-                    <td>{groupNames.get(contact.groupId) || '—'}</td>
-                    <td>{contact.isFavorite ? 'Có' : 'Không'}</td>
+                    <td>
+                      {(contact.groupIds || []).length === 0 ? '—' : (
+                        <div className="badge-list">
+                          {contact.groupIds.map((id) => groupNames.has(id) && (
+                            <span key={id} className="badge">{groupNames.get(id)}</span>
+                          ))}
+                        </div>
+                      )}
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className={contact.isFavorite ? 'star-toggle star-toggle--on' : 'star-toggle'}
+                        aria-pressed={contact.isFavorite}
+                        aria-label={contact.isFavorite ? `Bỏ yêu thích ${contact.name}` : `Đánh dấu yêu thích ${contact.name}`}
+                        title={contact.isFavorite ? 'Bỏ yêu thích' : 'Đánh dấu yêu thích'}
+                        disabled={bulkLoading || favoriteBusyIds.has(contact._id)}
+                        onClick={() => toggleFavorite(contact)}
+                      >
+                        {contact.isFavorite ? '★' : '☆'}
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>

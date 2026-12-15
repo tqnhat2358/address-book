@@ -27,7 +27,7 @@ test('thêm liên lạc: chuẩn hóa tên/số/email, mục đầu tiên thành
     phones: [{ value: '0912 345 678', label: 'Di động' }, { value: '+84 987.654-321' }],
     emails: [{ value: 'Anh@Example.com' }],
     birthDate: todayYmd(),
-    groupId: group._id,
+    groupIds: [group._id],
     address: '   ',
   });
   assert.equal(res.status, 201);
@@ -36,14 +36,15 @@ test('thêm liên lạc: chuẩn hóa tên/số/email, mục đầu tiên thành
   assert.deepEqual(res.data.phones.map((p) => p.normalized), ['0912345678', '0987654321']);
   assert.deepEqual(res.data.phones.map((p) => p.isPrimary), [true, false]);
   assert.equal(res.data.emails[0].normalized, 'anh@example.com');
+  assert.deepEqual(res.data.groupIds, [group._id]);
   assert.equal(res.data.address, null);
   assert.equal(res.data.deletedAt, null);
 });
 
 test('thêm liên lạc: báo đủ lỗi thiếu tên/số, sai định dạng, ngày tương lai, nhóm không tồn tại', async () => {
-  let res = await api('POST', '/contacts', { birthDate: '2020-02-30', groupId: '6650f0f0f0f0f0f0f0f0f0f0' });
+  let res = await api('POST', '/contacts', { birthDate: '2020-02-30', groupIds: ['6650f0f0f0f0f0f0f0f0f0f0'] });
   assert.equal(res.status, 400);
-  assert.deepEqual(res.errors.map((e) => e.field), ['name', 'phones', 'birthDate', 'groupId']);
+  assert.deepEqual(res.errors.map((e) => e.field), ['name', 'phones', 'birthDate', 'groupIds']);
 
   res = await api('POST', '/contacts', {
     name: 'X', phones: [{ value: '0911' }, { value: 'abc' }], emails: [{ value: 'sai' }], birthDate: '2099-01-01',
@@ -86,8 +87,8 @@ test('thêm liên lạc: 2 request cùng lúc cùng số -> 1 thành công, 1 b�
 test('danh sách: chỉ liên lạc đang dùng, A-Z, tìm theo tên không dấu / số, lọc nhóm và yêu thích', async () => {
   const group = (await api('POST', '/groups', { name: 'Bạn bè' })).data;
   await createContact(api, 'Trần Thị Bình', '0900000002');
-  await createContact(api, 'Lê Minh Cường', '0280000000003', { groupId: group._id, isFavorite: true });
-  const dung = await createContact(api, 'Phạm Dung', '0900000004', { groupId: group._id });
+  await createContact(api, 'Lê Minh Cường', '0280000000003', { groupIds: [group._id], isFavorite: true });
+  const dung = await createContact(api, 'Phạm Dung', '0900000004', { groupIds: [group._id] });
   await api('DELETE', `/contacts/${dung._id}`);
 
   let res = await api('GET', '/contacts');

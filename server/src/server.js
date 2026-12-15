@@ -5,7 +5,16 @@ import { startTrashPurgeJob } from './services/trash.service.js';
 
 try {
   await connectDB();
-  createApp().listen(env.port, () => {
+  // Express 5 gọi callback cả khi lỗi (vd cổng đang bị chiếm) -> phải kiểm tra err, không thì in nhầm là đã chạy
+  createApp().listen(env.port, (err) => {
+    if (err) {
+      console.error(
+        err.code === 'EADDRINUSE'
+          ? `Cổng ${env.port} đang bị chương trình khác dùng (thường là server cũ chưa tắt). Tắt nó rồi chạy lại.`
+          : `Không mở được cổng ${env.port}: ${err.message}`,
+      );
+      process.exit(1);
+    }
     console.log(`API: http://localhost:${env.port}/api`);
   });
   startTrashPurgeJob();

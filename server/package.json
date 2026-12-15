@@ -4,10 +4,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --watch src/server.js",
+    "predev": "node src/scripts/free-port.js",
+    "dev": "nodemon --legacy-watch --watch src --ext js,json src/server.js",
     "start": "node src/server.js",
     "db:setup": "node src/scripts/setup-db.js",
     "db:seed": "node src/scripts/seed.js",
+    "db:migrate-groups": "node src/scripts/migrate-group-ids.js",
     "test": "node --test --test-concurrency=1 \"test/*.test.js\""
   },
   "dependencies": {
@@ -15,5 +17,8 @@
     "exceljs": "^4.4.0",
     "express": "^5.3.0",
     "mongoose": "^9.13.4"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
   }
 }

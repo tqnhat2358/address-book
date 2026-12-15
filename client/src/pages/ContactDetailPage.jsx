@@ -1,28 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { http } from '../api/http.js';
+import {
+  HISTORY_ICONS, HISTORY_TYPES, birthdayDayMonth, daysUntilBirthday, isSoon,
+} from '../utils/contactInfo.js';
 
-function daysUntilBirthday(birthDate) {
-  if (!birthDate) return null;
-  const [, month, day] = birthDate.split('-').map(Number);
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()); 
-
-  let next = new Date(now.getFullYear(), month - 1, day);
-  if (next < today) next = new Date(now.getFullYear() + 1, month - 1, day);
-
-  return Math.round((next - today) / (24 * 60 * 60 * 1000));
-}
-
-function isSoon(days) {
-  return days !== null && days <= 30;
-}
-
-function birthdayText(days) {
-  return days === 0 ? 'Sinh nhật hôm nay' : `Còn ${days} ngày đến sinh nhật`;
-}
-
-const HISTORY_TYPES = { call: 'Gọi điện', meeting: 'Gặp mặt', message: 'Nhắn tin' };
 const EMPTY_HISTORY = { occurredAt: '', type: 'call', note: '' };
 
 function ContactHistory({ id }) {
@@ -99,8 +81,8 @@ function ContactHistory({ id }) {
   }
 
   return (
-    <section className="contact-detail__history">
-      <h2>Lịch sử liên hệ</h2>
+    <section className="card contact-detail__history">
+      <h2>🕘 Lịch sử liên hệ</h2>
 
       {error && <p className="contact-detail__alert" role="alert">{error}</p>}
       {!items && !error && <p role="status">Đang tải...</p>}
@@ -109,12 +91,17 @@ function ContactHistory({ id }) {
         <ul className="contact-detail__history-list">
           {items.map((item) => (
             <li key={item._id}>
-              <div>
-                <strong>{HISTORY_TYPES[item.type]}</strong>
-                {' - '}{new Date(item.occurredAt).toLocaleString('vi-VN')}
+              <span className="contact-detail__history-icon" aria-hidden="true">{HISTORY_ICONS[item.type]}</span>
+              <div className="contact-detail__history-body">
+                <div>
+                  <strong>{HISTORY_TYPES[item.type]}</strong>
+                  <time className="text-muted" dateTime={item.occurredAt}>
+                    {' · '}{new Date(item.occurredAt).toLocaleString('vi-VN')}
+                  </time>
+                </div>
                 <div className="contact-detail__note">{item.note}</div>
               </div>
-              <button type="button" onClick={() => handleDelete(item._id)}>Xóa</button>
+              <button type="button" className="btn-link btn-link--danger" onClick={() => handleDelete(item._id)}>Xóa</button>
             </li>
           ))}
         </ul>
@@ -141,7 +128,7 @@ function ContactHistory({ id }) {
           Ghi chú *
           <textarea rows="2" value={form.note} onChange={(event) => setField('note', event.target.value)} />
         </label>
-        <button type="submit" disabled={saving}>{saving ? 'Đang thêm...' : 'Thêm lịch sử'}</button>
+        <button type="submit" className="btn-primary" disabled={saving}>{saving ? 'Đang thêm...' : 'Thêm lịch sử'}</button>
       </form>
     </section>
   );
@@ -156,9 +143,6 @@ function ContactDetail({ id }) {
   const [contact, setContact] = useState(null);
   const [groups, setGroups] = useState([]);
   const [error, setError] = useState('');
-  const [upcoming, setUpcoming] = useState(null); 
-  const [upcomingError, setUpcomingError] = useState('');
-  const [upcomingReloadKey, setUpcomingReloadKey] = useState(0);
   const [trashBusy, setTrashBusy] = useState(false);
   const [trashMessage, setTrashMessage] = useState(null); // { type: 'success' | 'error', text }
 
@@ -173,7 +157,6 @@ function ContactDetail({ id }) {
         ? await http(`/contacts/${id}`, { method: 'DELETE' })
         : await http(`/contacts/${id}/restore`, { method: 'PATCH' });
       setContact(updated);
-      setUpcomingReloadKey((key) => key + 1); // danh sách sinh nhật chỉ gồm liên lạc đang dùng -> tải lại
       setTrashMessage({ type: 'success', text: toTrash ? 'Đã chuyển vào thùng rác.' : 'Đã khôi phục liên lạc.' });
     } catch (requestError) {
       setTrashMessage({ type: 'error', text: requestError.message });
@@ -205,31 +188,6 @@ function ContactDetail({ id }) {
     };
   }, [id]);
 
-  useEffect(() => {
-    let active = true;
-
-    async function loadUpcoming() {
-      try {
-        const contacts = await http('/contacts');
-        if (!active) return;
-        setUpcomingError('');
-        setUpcoming(
-          contacts
-            .map((item) => ({ ...item, days: daysUntilBirthday(item.birthDate) }))
-            .filter((item) => isSoon(item.days))
-            .sort((first, second) => first.days - second.days),
-        );
-      } catch (requestError) {
-        if (active) setUpcomingError(requestError.message);
-      }
-    }
-
-    loadUpcoming();
-    return () => {
-      active = false;
-    };
-  }, [upcomingReloadKey]);
-
   if (error) {
     return (
       <main className="contact-detail">
@@ -241,7 +199,7 @@ function ContactDetail({ id }) {
   if (!contact) return <p role="status">Đang tải...</p>;
 
   const inTrash = Boolean(contact.deletedAt);
-  const group = groups.find((item) => item._id === contact.groupId);
+  const contactGroups = groups.filter((item) => contact.groupIds?.includes(item._id));
   const days = daysUntilBirthday(contact.birthDate);
   const birthDate = contact.birthDate?.split('-').reverse().join('/');
 
@@ -283,9 +241,22 @@ function ContactDetail({ id }) {
           )}
         </div>
       </header>
-      {isSoon(days) && <p className="contact-detail__birthday">🎂 {birthdayText(days)}</p>}
+      {!inTrash && isSoon(days) && (
+        <div className="contact-detail__birthday" role="status">
+          <span className="contact-detail__birthday-icon" aria-hidden="true">🎂</span>
+          <div>
+            <strong>
+              {days === 0 ? `Hôm nay là sinh nhật của ${contact.name}!` : `Sắp đến sinh nhật của ${contact.name}`}
+            </strong>
+            <div>
+              Ngày {birthdayDayMonth(contact.birthDate)}
+              {days > 0 && ` · còn ${days} ngày`} · nhớ gửi lời chúc nhé.
+            </div>
+          </div>
+        </div>
+      )}
 
-      <dl className="contact-detail__info">
+      <dl className="card contact-detail__info">
         <dt>Số điện thoại</dt>
         <dd>
           {contact.phones.map((phone) => (
@@ -316,7 +287,12 @@ function ContactDetail({ id }) {
         <dd>{birthDate || '—'}</dd>
 
         <dt>Nhóm</dt>
-        <dd>{group?.name || 'Không nhóm'}</dd>
+        <dd>
+          {contactGroups.length === 0 && 'Không nhóm'}
+          <div className="badge-list">
+            {contactGroups.map((item) => <span key={item._id} className="badge">{item.name}</span>)}
+          </div>
+        </dd>
 
         <dt>Yêu thích</dt>
         <dd>{contact.isFavorite ? '★ Có' : 'Không'}</dd>
@@ -326,23 +302,6 @@ function ContactDetail({ id }) {
       </dl>
 
       <ContactHistory id={id} />
-
-      <section className="contact-detail__upcoming">
-        <h2>Sinh nhật sắp tới</h2>
-        {upcomingError && <p role="alert">{upcomingError}</p>}
-        {!upcomingError && !upcoming && <p role="status">Đang tải...</p>}
-        {upcoming?.length === 0 && <p>Không có sinh nhật nào trong 30 ngày tới.</p>}
-        {upcoming?.length > 0 && (
-          <ul>
-            {upcoming.map((item) => (
-              <li key={item._id}>
-                <Link to={`/contacts/${item._id}`}>{item.name}</Link>
-                {' - '}{birthdayText(item.days)}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
 
       <Link to="/">← Về danh bạ</Link>
     </main>
