@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { http } from '../api/http.js';
 import {
-  HISTORY_ICONS, HISTORY_TYPES, birthdayDayMonth, daysUntilBirthday, isSoon,
+  HISTORY_ICONS, HISTORY_TYPES, birthdayDayMonth,
 } from '../utils/contactInfo.js';
 
 const EMPTY_HISTORY = { occurredAt: '', type: 'call', note: '' };
@@ -143,6 +143,8 @@ function ContactDetail({ id }) {
   const [contact, setContact] = useState(null);
   const [groups, setGroups] = useState([]);
   const [error, setError] = useState('');
+  const [days, setDays] = useState(null); // số ngày đến sinh nhật, chỉ có khi còn 0-30 ngày
+  const [birthdayReloadKey, setBirthdayReloadKey] = useState(0);
   const [trashBusy, setTrashBusy] = useState(false);
   const [trashMessage, setTrashMessage] = useState(null); // { type: 'success' | 'error', text }
 
@@ -157,6 +159,7 @@ function ContactDetail({ id }) {
         ? await http(`/contacts/${id}`, { method: 'DELETE' })
         : await http(`/contacts/${id}/restore`, { method: 'PATCH' });
       setContact(updated);
+      setBirthdayReloadKey((key) => key + 1); // server chỉ tính liên lạc đang dùng -> hỏi lại
       setTrashMessage({ type: 'success', text: toTrash ? 'Đã chuyển vào thùng rác.' : 'Đã khôi phục liên lạc.' });
     } catch (requestError) {
       setTrashMessage({ type: 'error', text: requestError.message });
@@ -188,6 +191,24 @@ function ContactDetail({ id }) {
     };
   }, [id]);
 
+  useEffect(() => {
+    let active = true;
+
+    async function loadBirthday() {
+      try {
+        const upcoming = await http('/contacts/birthdays?days=30');
+        const found = upcoming.find((item) => item._id === id);
+        if (active) setDays(found ? found.daysUntil : null);
+      } catch {
+      }
+    }
+
+    loadBirthday();
+    return () => {
+      active = false;
+    };
+  }, [id, birthdayReloadKey]);
+
   if (error) {
     return (
       <main className="contact-detail">
@@ -200,7 +221,6 @@ function ContactDetail({ id }) {
 
   const inTrash = Boolean(contact.deletedAt);
   const contactGroups = groups.filter((item) => contact.groupIds?.includes(item._id));
-  const days = daysUntilBirthday(contact.birthDate);
   const birthDate = contact.birthDate?.split('-').reverse().join('/');
 
   return (
@@ -241,7 +261,7 @@ function ContactDetail({ id }) {
           )}
         </div>
       </header>
-      {!inTrash && isSoon(days) && (
+      {!inTrash && days !== null && (
         <div className="contact-detail__birthday" role="status">
           <span className="contact-detail__birthday-icon" aria-hidden="true">🎂</span>
           <div>

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { http } from '../api/http.js';
 import GroupManagerDialog from '../components/GroupManagerDialog.jsx';
 import {
-  HISTORY_ICONS, HISTORY_TYPES, birthdayDayMonth, birthdayText, daysUntilBirthday, isSoon,
+  HISTORY_ICONS, HISTORY_TYPES, birthdayDayMonth, birthdayText,
 } from '../utils/contactInfo.js';
 
 function getPrimaryValue(items) {
@@ -59,6 +59,8 @@ export default function ContactListPage() {
   });
   const allVisibleSelected = sortedContacts.length > 0
     && sortedContacts.every((contact) => selectedIds.has(contact._id));
+  // id -> số ngày đến sinh nhật, chỉ gồm người có sinh nhật trong 30 ngày tới (để hiện 🎂 ở từng dòng)
+  const birthdayDays = new Map((upcoming || []).map((contact) => [contact._id, contact.daysUntil]));
   const groupNames = new Map(groups.map((group) => [group._id, group.name]));
 
   async function performBulkAction(action, actionLabel) {
@@ -222,19 +224,14 @@ export default function ContactListPage() {
 
     async function loadHighlights() {
       const [contactsResult, historyResult] = await Promise.allSettled([
-        http('/contacts'),
+        http('/contacts/birthdays?days=30'), // server đã lọc và sắp xếp, mỗi người kèm daysUntil
         http('/history?limit=5'),
       ]);
       if (!active) return;
 
       if (contactsResult.status === 'fulfilled') {
         setUpcomingError('');
-        setUpcoming(
-          contactsResult.value
-            .map((contact) => ({ ...contact, days: daysUntilBirthday(contact.birthDate) }))
-            .filter((contact) => isSoon(contact.days))
-            .sort((first, second) => first.days - second.days),
-        );
+        setUpcoming(contactsResult.value);
       } else {
         setUpcomingError(contactsResult.reason?.message || 'Không thể tải sinh nhật sắp tới.');
       }
@@ -274,8 +271,8 @@ export default function ContactListPage() {
               {upcoming.map((contact) => (
                 <li key={contact._id}>
                   <Link to={`/contacts/${contact._id}`}>{contact.name}</Link>
-                  <span className={contact.days <= 7 ? 'badge badge--warm' : 'badge'}>
-                    {birthdayDayMonth(contact.birthDate)} · {contact.days === 0 ? 'Hôm nay' : `còn ${contact.days} ngày`}
+                  <span className={contact.daysUntil <= 7 ? 'badge badge--warm' : 'badge'}>
+                    {birthdayDayMonth(contact.birthDate)} · {contact.daysUntil === 0 ? 'Hôm nay' : `còn ${contact.daysUntil} ngày`}
                   </span>
                 </li>
               ))}
@@ -551,8 +548,8 @@ export default function ContactListPage() {
                     </td>
                     <td>
                       <Link to={`/contacts/${contact._id}`}>{contact.name}</Link>
-                      {isSoon(daysUntilBirthday(contact.birthDate)) && (
-                        <span className="contact-list__cake" title={birthdayText(daysUntilBirthday(contact.birthDate))}>🎂</span>
+                      {birthdayDays.has(contact._id) && (
+                        <span className="contact-list__cake" title={birthdayText(birthdayDays.get(contact._id))}>🎂</span>
                       )}
                     </td>
                     <td>{getPrimaryValue(contact.phones) || '—'}</td>

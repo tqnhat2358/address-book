@@ -49,10 +49,10 @@ client/src/
 |---|---|---|
 | 1 | MongoDB, kết nối DB, backend liên lạc, xóa mềm, thùng rác (cả giao diện), khôi phục, xóa vĩnh viễn | `server/src/routes/contact.routes.js`, `controllers/contact.controller.js`, `client/src/pages/TrashPage.jsx` |
 | 2 | Giao diện danh sách, tìm kiếm, sắp xếp, nhóm, yêu thích, thao tác hàng loạt | `client/src/pages/ContactListPage.jsx` |
-| 3 | Trang chi tiết, form thêm/sửa, kiểm tra nhập, sinh nhật, tel:/mailto:, giao diện lịch sử | `ContactDetailPage.jsx`, `ContactFormPage.jsx` |
+| 3 | Trang chi tiết, form thêm/sửa, kiểm tra nhập, sinh nhật (cả backend), tel:/mailto:, giao diện lịch sử | `ContactDetailPage.jsx`, `ContactFormPage.jsx`, `server/src/routes/birthday.routes.js`, `controllers/birthday.controller.js` |
 | 4 | Nhập/xuất Excel, backend lịch sử liên hệ | `server/src/routes/excel.routes.js`, `history.routes.js`, `ImportExportPage.jsx` |
 
-**Chưa có người nhận (nhóm cần chốt):** backend thao tác hàng loạt, backend sinh nhật 30 ngày tới.
+**Chưa có người nhận (nhóm cần chốt):** backend thao tác hàng loạt.
 
 Endpoint đề xuất cho từng module được ghi ở đầu mỗi file trong `server/src/routes/`. Ai đổi endpoint thì cập nhật comment đó.
 
@@ -71,6 +71,11 @@ Endpoint đề xuất cho từng module được ghi ở đầu mỗi file trong
 - `GET /api/groups` trả nhóm A-Z, mỗi nhóm có `contactCount` (liên lạc đang dùng).
 - `POST /api/groups`, `PUT /api/groups/:id` nhận `{ "name": "..." }`: bắt buộc, tối đa 50 ký tự, trùng tên (không phân biệt dấu/hoa thường) trả 409 `GROUP_DUPLICATE`.
 - `DELETE /api/groups/:id` gỡ nhóm khỏi mọi liên lạc (kể cả trong thùng rác), liên lạc vẫn giữ nguyên, rồi xóa nhóm. Trả về `{ _id, removedFromContacts }`.
+
+## Sinh nhật
+
+- `GET /api/contacts/birthdays?days=30` trả liên lạc đang dùng (không ở thùng rác) có sinh nhật trong `days` ngày tới, gần nhất trước, mỗi mục là `{ _id, name, birthDate, daysUntil }`. `daysUntil = 0` là hôm nay. `days` từ 1 đến 365, mặc định 30, sai thì trả 400.
+- Sinh ngày 29/02: năm không nhuận tính là 28/02. Logic tính ngày nằm ở `server/src/utils/birthday.js`; trang danh bạ và trang chi tiết chỉ hiển thị kết quả server trả về.
 
 ## Lịch sử liên hệ
 
